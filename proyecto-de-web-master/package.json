@@ -1,0 +1,12 @@
+{
+  "name": "quest-merchant",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm install --prefix back && npm install --prefix front-astro --include=dev && npm run build --prefix front-astro",
+    "start": "node back/src/server.js"
+  }
+}
