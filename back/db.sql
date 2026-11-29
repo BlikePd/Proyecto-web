@@ -53,6 +53,16 @@ CREATE TABLE IF NOT EXISTS detalle_pedido (
 );
 
 
+-- Relación muchos a muchos producto <-> categoría (la usan los resolvers).
+CREATE TABLE IF NOT EXISTS producto_categoria (
+    producto_id INTEGER NOT NULL REFERENCES producto(id) ON DELETE CASCADE,
+    categoria_id INTEGER NOT NULL REFERENCES categoria(id) ON DELETE CASCADE,
+    PRIMARY KEY (producto_id, categoria_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_producto_categoria_categoria
+    ON producto_categoria (categoria_id);
+
 ALTER TABLE categoria ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE producto ADD COLUMN IF NOT EXISTS descripcion TEXT;
 ALTER TABLE producto ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE;
@@ -118,6 +128,15 @@ ON CONFLICT DO NOTHING;
 SELECT setval(pg_get_serial_sequence('categoria', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM categoria), 1));
 SELECT setval(pg_get_serial_sequence('producto', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM producto), 1));
 SELECT setval(pg_get_serial_sequence('usuario', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM usuario), 1));
+
+-- Una sola vez: si la relación está vacía, copia la categoría que ya tenía cada producto.
+-- (Se ejecuta después de los datos iniciales; en arranques siguientes no hace nada.)
+INSERT INTO producto_categoria (producto_id, categoria_id)
+SELECT id, categoria_id
+FROM producto
+WHERE categoria_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM producto_categoria)
+ON CONFLICT (producto_id, categoria_id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS intento_pago_mp (
     id UUID PRIMARY KEY,

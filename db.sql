@@ -53,6 +53,16 @@ CREATE TABLE IF NOT EXISTS detalle_pedido (
 );
 
 
+-- Relación muchos a muchos producto <-> categoría (la usan los resolvers).
+CREATE TABLE IF NOT EXISTS producto_categoria (
+    producto_id INTEGER NOT NULL REFERENCES producto(id) ON DELETE CASCADE,
+    categoria_id INTEGER NOT NULL REFERENCES categoria(id) ON DELETE CASCADE,
+    PRIMARY KEY (producto_id, categoria_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_producto_categoria_categoria
+    ON producto_categoria (categoria_id);
+
 ALTER TABLE categoria ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE producto ADD COLUMN IF NOT EXISTS descripcion TEXT;
 ALTER TABLE producto ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE;
@@ -118,3 +128,207 @@ ON CONFLICT DO NOTHING;
 SELECT setval(pg_get_serial_sequence('categoria', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM categoria), 1));
 SELECT setval(pg_get_serial_sequence('producto', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM producto), 1));
 SELECT setval(pg_get_serial_sequence('usuario', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM usuario), 1));
+
+-- Una sola vez: si la relación está vacía, copia la categoría que ya tenía cada producto.
+-- (Se ejecuta después de los datos iniciales; en arranques siguientes no hace nada.)
+INSERT INTO producto_categoria (producto_id, categoria_id)
+SELECT id, categoria_id
+FROM producto
+WHERE categoria_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM producto_categoria)
+ON CONFLICT (producto_id, categoria_id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS intento_pago_mp (
+    id UUID PRIMARY KEY,
+
+    pedido_id INTEGER NOT NULL
+        REFERENCES pedido(id),
+
+    token_hash CHAR(64) NOT NULL,
+
+    pago_mp_id VARCHAR(40),
+
+    estado VARCHAR(40) NOT NULL
+        DEFAULT 'CREANDO',
+
+    fecha TIMESTAMPTZ NOT NULL
+        DEFAULT NOW(),
+
+    UNIQUE (pedido_id, token_hash)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS intento_mp_uno_activo
+ON intento_pago_mp (pedido_id)
+WHERE estado NOT IN ('rejected', 'cancelled');
+
+
+-- Eventos para GraphQL Subscriptions
+
+CREATE OR REPLACE FUNCTION quest_notificar_pedido()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF TG_OP = 'UPDATE'
+     AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM pg_notify(
+    'quest_backoffice',
+    json_build_object(
+      'tipo', 'PEDIDO',
+      'entidadId', NEW.id::TEXT,
+      'operacion',
+        CASE
+          WHEN TG_OP = 'INSERT' THEN 'CREADO'
+          ELSE 'ACTUALIZADO'
+        END,
+      'fecha', CURRENT_TIMESTAMP
+    )::TEXT
+  );
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS quest_pedido_evento ON pedido;
+
+CREATE TRIGGER quest_pedido_evento
+AFTER INSERT OR UPDATE OF status ON pedido
+FOR EACH ROW
+EXECUTE FUNCTION quest_notificar_pedido();
+
+
+
+-- ==========================================
+-- QUEST MERCHANT
+-- EVENTOS BACKOFFICE EN TIEMPO REAL
+-- ==========================================
+
+CREATE OR REPLACE FUNCTION quest_notificar_backoffice()
+RETURNS TRIGGER AS $$
+DECLARE
+  registro_id TEXT;
+  operacion TEXT;
+BEGIN
+
+  -- Evitar avisos cuando UPDATE no cambia los datos
+  IF TG_OP = 'UPDATE'
+     AND to_jsonb(NEW) = to_jsonb(OLD) THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    registro_id := OLD.id::TEXT;
+    operacion := 'ELIMINADO';
+  ELSE
+    registro_id := NEW.id::TEXT;
+
+    IF TG_OP = 'INSERT' THEN
+      operacion := 'CREADO';
+    ELSE
+      operacion := 'ACTUALIZADO';
+    END IF;
+  END IF;
+
+  PERFORM pg_notify(
+    'quest_backoffice',
+    json_build_object(
+      'tipo', TG_ARGV[0],
+      'entidadId', registro_id,
+      'operacion', operacion,
+      'fecha', CURRENT_TIMESTAMP
+    )::TEXT
+  );
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- PRODUCTOS
+
+DROP TRIGGER IF EXISTS quest_producto_evento
+ON producto;
+
+CREATE TRIGGER quest_producto_evento
+AFTER INSERT OR UPDATE OR DELETE
+ON producto
+FOR EACH ROW
+EXECUTE FUNCTION quest_notificar_backoffice('PRODUCTO');
+
+
+-- CATEGORIAS
+
+DROP TRIGGER IF EXISTS quest_categoria_evento
+ON categoria;
+
+CREATE TRIGGER quest_categoria_evento
+AFTER INSERT OR UPDATE OR DELETE
+ON categoria
+FOR EACH ROW
+EXECUTE FUNCTION quest_notificar_backoffice('CATEGORIA');
+
+
+-- PAGOS
+
+DROP TRIGGER IF EXISTS quest_pago_evento
+ON pago;
+
+CREATE TRIGGER quest_pago_evento
+AFTER INSERT OR UPDATE OR DELETE
+ON pago
+FOR EACH ROW
+EXECUTE FUNCTION quest_notificar_backoffice('PAGO');
+
+
+-- USUARIOS
+
+DROP TRIGGER IF EXISTS quest_usuario_evento
+ON usuario;
+
+CREATE TRIGGER quest_usuario_evento
+AFTER INSERT OR UPDATE OR DELETE
+ON usuario
+FOR EACH ROW
+EXECUTE FUNCTION quest_notificar_backoffice('USUARIO');
+
+
+-- FACTURAS
+
+DROP TRIGGER IF EXISTS quest_factura_evento
+ON factura;
+
+CREATE TRIGGER quest_factura_evento
+AFTER INSERT OR UPDATE OR DELETE
+ON factura
+FOR EACH ROW
+EXECUTE FUNCTION quest_notificar_backoffice('FACTURA');
+
+CREATE TABLE IF NOT EXISTS producto_favorito (
+    usuario_id INTEGER NOT NULL
+        REFERENCES usuario(id) ON DELETE CASCADE,
+    producto_id INTEGER NOT NULL
+        REFERENCES producto(id) ON DELETE CASCADE,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (usuario_id, producto_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_producto_favorito_usuario
+ON producto_favorito(usuario_id, creado_en DESC);
+
+CREATE TABLE IF NOT EXISTS recuperacion_password (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id INTEGER NOT NULL
+        REFERENCES usuario(id) ON DELETE CASCADE,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expira_en TIMESTAMPTZ NOT NULL,
+    usado_en TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_recuperacion_password_usuario
+ON recuperacion_password(usuario_id, creado_en DESC);
