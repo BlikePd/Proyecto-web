@@ -13,6 +13,9 @@ export default defineConfig({
   integrations: [
     react(),
     AstroPWA({
+      strategies: "injectManifest", // Service Worker propio: src/sw.js
+      srcDir: "src",
+      filename: "sw.js",
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg", "favicon.ico", "icons/apple-touch-icon.png"],
       manifest: {
@@ -36,10 +39,10 @@ export default defineConfig({
           { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       },
-      workbox: {
-        // Solo precache de estáticos. El modo offline real es la P3-3.
-        globPatterns: ["**/*.{js,css,svg,png,ico,woff2}"],
-        navigateFallback: null
+      injectManifest: {
+        // Archivos compilados que se guardan en el precache (shell).
+        globPatterns: ["**/*.{js,css,svg,png,ico,woff2,webmanifest,html}"],
+        globIgnores: ["**/images/**", "**/avatars/**"]
       },
       devOptions: { enabled: true, navigateFallbackAllowlist: [/^\//] }
     })

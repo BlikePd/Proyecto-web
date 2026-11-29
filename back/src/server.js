@@ -378,7 +378,16 @@ try {
       pathToFileURL(frontEntry).href
     )
 
-    app.use(express.static(`${frontDist}client`))
+    app.use(
+      express.static(`${frontDist}client`, {
+        setHeaders: (res, archivo) => {
+          // El navegador debe revisar siempre si hay un Service Worker nuevo.
+          if (archivo.endsWith("sw.js") || archivo.endsWith("offline.html")) {
+            res.setHeader("Cache-Control", "no-cache")
+          }
+        }
+      })
+    )
     app.use(ssrHandler)
     console.log("Front Astro: servido desde front-astro/dist")
   } else {

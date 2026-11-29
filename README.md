@@ -1,3 +1,43 @@
+# P11 — Offline real: Service Worker, caché y sincronización (Unidad 3.3)
+
+Autor: Isaac Palafox Ramirez · Matrícula 23300692
+
+## Qué se hizo
+
+El Service Worker propio está en `front-astro/src/sw.js`. `@vite-pwa/astro` lo compila con la estrategia `injectManifest` y le inyecta la lista de archivos con hash para el precache.
+
+| Requisito | Dónde |
+|---|---|
+| Service Worker registrado y activado (HTTPS o localhost) | `BaseLayout.astro` (`registerSW`) y `src/sw.js` |
+| Ciclo `install` → `activate` → `fetch` | `src/sw.js` |
+| Precache del shell (HTML, CSS, JS, iconos) | evento `install`: `/offline.html`, iconos, portada y los archivos compilados |
+| Cache-first para assets | `cacheFirst()`: `_astro/`, iconos, imágenes y fuentes |
+| Network-first para catálogo y ficha | `manejarGraphQL()` (`Catalogo`, `Producto`, `Categorias`) y `manejarNavegacion()` (páginas) |
+| `offline.html` de respaldo | `front-astro/public/offline.html` |
+| Actualización limpia | `skipWaiting()` en `install`, `clients.claim()` en `activate`, y borrado de cachés viejas |
+| Mensaje claro si algo no está guardado | `offline.html` y respuesta de error de GraphQL con texto en español |
+| Aviso de "sin conexión" en la tienda | `src/components/OfflineBanner.jsx` |
+
+Notas de diseño:
+- La Cache API no guarda peticiones POST. Como Apollo consulta con POST a `/graphql`, el Service Worker guarda cada consulta pública con una URL sintética (hash SHA-256 del cuerpo).
+- Solo se guardan `Catalogo`, `Producto` y `Categorias`. Pedidos, favoritos, admin, login y pagos son privados y nunca se guardan.
+- Las páginas `/admin`, `/checkout`, `/pedidos`, `/login` y registro se piden siempre a la red.
+
+## Cómo probar offline
+
+1. Abre el sitio desplegado (HTTPS) o `http://localhost:4000` tras `npm run build` y `npm start`.
+2. F12 → Application → Service workers: debe decir *activated and is running*. En Cache Storage aparecen `qm-precache-…`, `qm-assets-v1`, `qm-pages-v1` y `qm-api-v1`.
+3. Con internet, navega por el catálogo y abre 2 o 3 productos (así se guardan).
+4. F12 → Network → marca **Offline** y recarga:
+   - el catálogo y los productos visitados se ven (con el aviso "Sin conexión");
+   - una página o producto nunca visitado muestra `offline.html` o el mensaje de "todavía no está guardada";
+   - agregar a favoritos, pagar o iniciar sesión muestra un mensaje claro de que necesita internet.
+5. Desmarca Offline: la tienda vuelve a la normalidad y se actualiza la caché.
+
+Para probar una actualización: cambia algo, vuelve a compilar y recarga. El Service Worker nuevo toma el control solo y borra la caché anterior.
+
+---
+
 # Quest Merchant — despliegue en una sola plataforma (Render)
 
 Front (Astro + React, PWA) y back (Express + GraphQL + WebSocket) corren en **un solo servicio web de Render**, con una base PostgreSQL de Render. Una sola URL sirve la tienda, `/graphql`, `/subscriptions` y los webhooks.

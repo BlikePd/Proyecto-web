@@ -4,6 +4,7 @@ import "../styles/global.css"
 import "../styles/styles.css"
 import { pwaInfo } from "virtual:pwa-info"
 import InstallPWA from "../components/InstallPWA.jsx"
+import OfflineBanner from "../components/OfflineBanner.jsx"
 
 const {
   title = "Quest Merchant | Tienda de juegos de rol",
@@ -39,6 +40,7 @@ const {
 
   <body>
     <slot />
+    <OfflineBanner client:only="react" />
     <InstallPWA client:only="react" />
 
     <script>
