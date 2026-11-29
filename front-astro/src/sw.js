@@ -85,7 +85,12 @@ self.addEventListener("activate", (event) => {
 
       await Promise.all(
         nombres
-          .filter((n) => n.startsWith("qm-") && !CURRENT_CACHES.has(n))
+          // "workbox-" son las cachés del Service Worker anterior (P10, generateSW).
+          .filter(
+            (n) =>
+              (n.startsWith("qm-") && !CURRENT_CACHES.has(n)) ||
+              n.startsWith("workbox-")
+          )
           .map((n) => caches.delete(n))
       )
 
