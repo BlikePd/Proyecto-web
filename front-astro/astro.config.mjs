@@ -41,7 +41,7 @@ export default defineConfig({
       },
       injectManifest: {
         // Archivos compilados que se guardan en el precache (shell).
-        globPatterns: ["**/*.{js,css,svg,png,ico,woff2,webmanifest,html}"],
+        globPatterns: ["**/*.{js,css,svg,png,ico,woff2,webmanifest}"],
         globIgnores: ["**/images/**", "**/avatars/**"]
       },
       devOptions: { enabled: true, navigateFallbackAllowlist: [/^\//] }

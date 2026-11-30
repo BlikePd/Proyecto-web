@@ -39,11 +39,17 @@ function hash(texto) {
   return (h >>> 0).toString(36)
 }
 
+// El plugin puede quitar la extensión a los .html ("offline.html" → "offline"),
+// que en el servidor daría 404. Por eso solo se aceptan archivos con extensión
+// de asset, y el HTML de respaldo se agrega aparte en SHELL_URLS.
+const aAbsoluta = (url) => new URL(url, `${self.location.origin}/`).href
+
+const archivosCompilados = PRECACHE_MANIFEST
+  .map((e) => (typeof e === "string" ? e : e.url))
+  .filter((u) => /\.(js|css|svg|png|ico|woff2|webmanifest)$/i.test(u.split("?")[0]))
+
 const precacheUrls = [
-  ...new Set([
-    ...SHELL_URLS,
-    ...PRECACHE_MANIFEST.map((e) => (typeof e === "string" ? e : e.url))
-  ])
+  ...new Set([...SHELL_URLS, ...archivosCompilados].map(aAbsoluta))
 ]
 
 // El nombre cambia en cada build (los archivos llevan hash), así la caché vieja se limpia sola.
