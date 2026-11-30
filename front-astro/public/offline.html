@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#7389c3" />
+  <title>Sin conexión | Quest Merchant</title>
+  <style>
+    :root {
+      --bg: #e9f0f9;
+      --text: #30435f;
+      --accent: #7389c3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      text-align: center;
+    }
+    main { max-width: 28rem; }
+    .logo {
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 1.25rem;
+      border-radius: 22px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 3rem;
+      font-weight: 800;
+      color: var(--bg);
+    }
+    h1 { margin: 0 0 .5rem; font-size: 1.6rem; }
+    p { margin: 0 0 1.25rem; line-height: 1.5; }
+    .acciones { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
+    a, button {
+      font: inherit;
+      font-weight: 600;
+      padding: .7rem 1.2rem;
+      border-radius: 999px;
+      border: 2px solid var(--accent);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button { background: var(--accent); color: #fff; }
+    a { background: transparent; color: var(--text); }
+    a:focus-visible, button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+    #estado { font-size: .9rem; opacity: .8; margin-top: 1.25rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="logo" aria-hidden="true">Q</div>
+    <h1 data-es="Estás sin conexión" data-en="You are offline">Estás sin conexión</h1>
+    <p
+      id="texto"
+      data-es="Esta página todavía no está guardada en tu dispositivo. Los productos que ya visitaste siguen disponibles en el catálogo."
+      data-en="This page is not saved on your device yet. The products you already visited are still available in the catalog."
+    >
+      Esta página todavía no está guardada en tu dispositivo.
+      Los productos que ya visitaste siguen disponibles en el catálogo.
+    </p>
+    <div class="acciones">
+      <button type="button" id="reintentar" data-es="Reintentar" data-en="Try again">Reintentar</button>
+      <a href="/" id="catalogo" data-es="Ir al catálogo" data-en="Go to the catalog">Ir al catálogo</a>
+    </div>
+    <p id="estado" role="status" aria-live="polite"></p>
+  </main>
+
+  <script>
+    // Idioma: por la ruta que se intentó abrir (/en/...) o, si no, por el del navegador.
+    var enIngles = /^\/en(\/|$)/.test(location.pathname) ||
+      (!/^\/en(\/|$)/.test(location.pathname) && (navigator.language || "es").slice(0, 2) !== "es")
+    var lang = enIngles ? "en" : "es"
+    document.documentElement.lang = lang
+    document.querySelectorAll("[data-" + lang + "]").forEach(function (el) {
+      el.textContent = el.getAttribute("data-" + lang)
+    })
+    document.getElementById("catalogo").href = lang === "en" ? "/en/" : "/"
+    document.title = lang === "en" ? "Offline | Quest Merchant" : "Sin conexión | Quest Merchant"
+
+    var estado = document.getElementById("estado")
+    document.getElementById("reintentar").addEventListener("click", function () {
+      if (navigator.onLine) {
+        location.reload()
+      } else {
+        estado.textContent = lang === "en"
+          ? "Still offline. Please try again in a moment."
+          : "Todavía no hay conexión. Inténtalo de nuevo en un momento."
+      }
+    })
+    window.addEventListener("online", function () { location.reload() })
+  </script>
+</body>
+</html>

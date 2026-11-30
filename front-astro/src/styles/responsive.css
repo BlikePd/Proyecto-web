@@ -1,0 +1,479 @@
+/* ============================================================
+   P12 — Cualquier pantalla: responsive, orientación, dvh y safe areas
+   Mobile-first: lo base es para teléfono y se amplía en
+   360px · 768px · 1200px con min-width.
+   Se carga DESPUÉS de styles.css, así que esta capa manda sobre las
+   reglas anteriores (que eran de escritorio hacia abajo).
+   ============================================================ */
+
+/* ---------- Safe areas (notch, barra de gestos, ventana de la PWA) ---------- */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-width: 0;                       /* antes 320px: forzaba scroll horizontal */
+  min-height: 100vh;
+  min-height: 100dvh;                 /* dvh: respeta la barra del navegador móvil */
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  -webkit-tap-highlight-color: transparent;
+  overflow-wrap: break-word;
+}
+
+img,
+video,
+svg,
+canvas {
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+
+.client-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Ventana de la PWA instalada: sin rebote ni selección accidental */
+@media (display-mode: standalone) {
+  body {
+    overscroll-behavior-y: none;
+  }
+}
+
+/* ---------- Cabecera ---------- */
+.topbar {
+  position: relative;
+  inset: auto;
+  z-index: 100;
+  height: auto;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: calc(10px + var(--safe-top)) 10px 10px;
+  padding: 12px 14px;
+  border-radius: 17px;
+}
+
+.brand {
+  font-size: 21px;
+}
+
+.topbar-search {
+  order: 3;
+  flex: 1 1 100%;
+  max-width: none;
+}
+
+.topbar .search {
+  width: 100%;
+  max-width: none;
+}
+
+.top-actions {
+  margin-left: auto;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Selector de idioma */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: rgba(255, 255, 255, .5);
+  border: 1px solid rgba(255, 255, 255, .86);
+  border-radius: 999px;
+}
+
+.lang-switch a {
+  min-width: 36px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.lang-switch a[aria-current="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.lang-switch a:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.auth-card > .lang-switch {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 14px auto;
+}
+
+/* ---------- Contenido ---------- */
+.client-shell .content,
+.client-shell .content.content-full {
+  padding: 18px 14px 36px;
+  max-width: none;
+}
+
+.footer {
+  padding: 22px 16px calc(22px + var(--safe-bottom));
+}
+
+.section-heading {
+  flex-wrap: wrap;
+  margin-top: 26px;
+  margin-bottom: 16px;
+}
+
+.hero {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 0;
+  padding: 26px 20px;
+  border-radius: 22px;
+}
+
+.hero h1 {
+  font-size: clamp(28px, 8vw, 35px);
+}
+
+.product-card img {
+  height: 140px;
+}
+
+/* Las categorías se acomodan en varias filas (sin tira con scroll horizontal) */
+.client-shell .catalog-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+
+/* Catálogo: 2 columnas en teléfono */
+.product-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.product-card p {
+  overflow-wrap: anywhere;
+}
+
+/* Ficha */
+.detail-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.detail-image-wrap,
+.detail-info {
+  padding: 16px;
+}
+
+.detail-info {
+  min-width: 0;
+}
+
+/* Carrito y checkout */
+.cart-layout,
+.checkout-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.cart-item {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+}
+
+.cart-item-info {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.cart-item img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.summary-card {
+  padding: 18px;
+}
+
+/* Login y registro */
+.auth-screen {
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+}
+
+.auth-card {
+  padding: 22px 18px;
+}
+
+/* Avisos y panel lateral, respetando safe areas */
+.toast {
+  right: max(12px, var(--safe-right));
+  bottom: calc(12px + var(--safe-bottom));
+  max-width: calc(100vw - 24px);
+}
+
+.avatar-drawer {
+  top: calc(12px + var(--safe-top));
+  right: max(12px, var(--safe-right));
+  bottom: calc(12px + var(--safe-bottom));
+  max-height: calc(100dvh - 24px);
+  width: min(420px, calc(100% - 24px));
+  padding: 20px;
+}
+
+.account-menu {
+  width: min(230px, calc(100vw - 28px));
+}
+
+/* ---------- ≥ 360px: teléfonos normales ---------- */
+@media (min-width: 360px) {
+  .brand {
+    font-size: 22px;
+  }
+
+  .client-shell .content,
+  .client-shell .content.content-full {
+    padding: 20px 16px 40px;
+  }
+
+  .product-grid {
+    gap: 12px;
+  }
+}
+
+/* ---------- ≥ 768px: tableta ---------- */
+@media (min-width: 768px) {
+  .topbar {
+    position: fixed;
+    inset: calc(12px + var(--safe-top)) max(18px, var(--safe-right)) auto max(18px, var(--safe-left));
+    flex-wrap: nowrap;
+    height: 70px;
+    gap: 18px;
+    margin: 0;
+    padding: 12px 23px;
+    border-radius: 20px;
+  }
+
+  .brand {
+    font-size: 25px;
+  }
+
+  .topbar-search {
+    order: 0;
+    flex: 1;
+    max-width: 570px;
+  }
+
+  .top-actions {
+    flex-wrap: nowrap;
+    gap: 9px;
+  }
+
+  .client-shell .content,
+  .client-shell .content.content-full {
+    padding: calc(108px + var(--safe-top)) 24px 42px;
+  }
+
+  .section-heading {
+    margin-top: 40px;
+    margin-bottom: 22px;
+  }
+
+  .hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 35px;
+    min-height: 240px;
+    padding: 36px 40px;
+    border-radius: 29px;
+  }
+
+  .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 18px;
+  }
+
+  .detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 25px;
+  }
+
+  .detail-image-wrap,
+  .detail-info {
+    padding: 27px;
+  }
+
+  .cart-layout,
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 25px;
+  }
+
+  .cart-item {
+    flex-wrap: nowrap;
+    gap: 19px;
+    padding: 17px;
+  }
+
+  .cart-item img {
+    width: 92px;
+    height: 92px;
+  }
+
+  .hero h1 {
+    font-size: clamp(35px, 4.7vw, 57px);
+  }
+
+  .product-card img {
+    height: 190px;
+  }
+
+  .auth-card {
+    padding: 37px;
+  }
+
+  .toast {
+    right: max(24px, var(--safe-right));
+    bottom: calc(24px + var(--safe-bottom));
+  }
+
+  .avatar-drawer {
+    padding: 27px;
+  }
+}
+
+/* Tableta vertical: la cabecera se compacta para que la búsqueda tenga espacio */
+@media (min-width: 768px) and (max-width: 999px) {
+  .topbar {
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .brand {
+    font-size: 21px;
+  }
+
+  .top-actions {
+    gap: 6px;
+  }
+
+  .top-actions button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .topbar-search {
+    min-width: 150px;
+  }
+}
+
+/* ---------- ≥ 1200px: escritorio ---------- */
+@media (min-width: 1200px) {
+  .client-shell .content,
+  .client-shell .content.content-full {
+    padding: calc(108px + var(--safe-top)) 32px 48px;
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+
+  .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+    gap: 23px;
+  }
+
+  .cart-layout,
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+/* ---------- Orientación horizontal en teléfonos ----------
+   Con poca altura, la cabecera fija de 70px ocupa demasiado: pasa a
+   fluir con la página y el contenido deja de reservar espacio para ella. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .topbar {
+    position: relative;
+    inset: auto;
+    height: auto;
+    margin: calc(8px + var(--safe-top)) max(18px, var(--safe-right)) 8px max(18px, var(--safe-left));
+    padding: 8px 16px;
+  }
+
+  .client-shell .content,
+  .client-shell .content.content-full {
+    padding-top: 12px;
+  }
+
+  .hero {
+    min-height: 0;
+    padding: 20px 24px;
+  }
+
+  .auth-screen {
+    align-items: flex-start;
+  }
+
+  .avatar-drawer {
+    overflow-y: auto;
+  }
+}
+
+/* ---------- Movimiento reducido ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Tarjetas de estado (vacío, error, "sin productos"): texto y botón no se pegan. */
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .error-box {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+  }
+}

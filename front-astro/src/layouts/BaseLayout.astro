@@ -1,0 +1,73 @@
+---
+import "../styles/global.css"
+import "../styles/styles.css"
+import "../styles/responsive.css"
+import { pwaInfo } from "virtual:pwa-info"
+import InstallPWA from "../components/InstallPWA.jsx"
+import OfflineBanner from "../components/OfflineBanner.jsx"
+import { ui } from "../i18n/ui.js"
+import { localizePath, stripLocale } from "../i18n/utils.js"
+
+// Idioma que resuelve el i18n de Astro según la ruta (/ → es, /en/ → en).
+const lang = Astro.currentLocale === "en" ? "en" : "es"
+
+const {
+  title = ui[lang]["title.home"],
+  description = ui[lang]["meta.description"],
+  noReferrer = false
+} = Astro.props
+
+// hreflang: la misma página en cada idioma (el panel admin solo existe en español).
+const basePath = stripLocale(Astro.url.pathname)
+const tieneAlternos = !basePath.startsWith("/admin")
+const absoluta = (idioma) =>
+  new URL(localizePath(idioma, basePath), Astro.url.origin).href
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+
+    <title>{title}</title>
+
+    <!-- SEO: descripción de la página -->
+    <meta name="description" content={description} />
+
+    <!-- i18n: canonical y versiones alternas por idioma -->
+    {tieneAlternos && (
+      <>
+        <link rel="canonical" href={absoluta(lang)} />
+        <link rel="alternate" hreflang="es" href={absoluta("es")} />
+        <link rel="alternate" hreflang="en" href={absoluta("en")} />
+        <link rel="alternate" hreflang="x-default" href={absoluta("es")} />
+        <meta property="og:locale" content={lang === "en" ? "en_US" : "es_MX"} />
+      </>
+    )}
+
+    <!-- PWA: manifiesto, color de barra e icono iOS -->
+    <meta name="theme-color" content="#7389c3" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    {pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
+
+    <!-- Política de referencia -->
+    {noReferrer && (
+      <meta name="referrer" content="no-referrer" />
+    )}
+  </head>
+
+  <body>
+    <slot />
+    <OfflineBanner client:only="react" />
+    <InstallPWA client:only="react" />
+
+    <script>
+      import { registerSW } from "virtual:pwa-register"
+      registerSW({ immediate: true })
+    </script>
+  </body>
+</html>
