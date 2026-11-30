@@ -1,4 +1,13 @@
-// Textos de la interfaz en español (idioma por defecto) e inglés.
+// Diccionarios de la interfaz (receta i18n de la documentación de Astro).
+// Español es el idioma por defecto y va sin prefijo; inglés vive en /en/.
+export const languages = {
+  es: "Español",
+  en: "English"
+}
+
+export const defaultLang = "es"
+export const showDefaultLang = false // = prefixDefaultLocale: false
+
 export const ui = {
   es: {
     "meta.description":
@@ -248,7 +257,15 @@ export const ui = {
     "title.checkout": "Checkout | Quest Merchant",
     "title.orders": "Mis pedidos | Quest Merchant",
     "title.recover": "Recuperar contraseña | Quest Merchant",
-    "title.reset": "Nueva contraseña | Quest Merchant"
+    "title.reset": "Nueva contraseña | Quest Merchant",
+    "title.cart": "Carrito | Quest Merchant",
+    "title.login": "Iniciar sesión | Quest Merchant",
+    "title.register": "Crear cuenta | Quest Merchant",
+    "title.favorites": "Me gusta | Quest Merchant",
+    "title.product": "Producto | Quest Merchant",
+    "pwa.iosTitle": "Instala Quest Merchant",
+    "pwa.iosSteps": "En Safari toca Compartir {icon} y luego «Agregar a pantalla de inicio».",
+    "pwa.close": "Cerrar"
   },
 
   en: {
@@ -498,6 +515,14 @@ export const ui = {
     "title.checkout": "Checkout | Quest Merchant",
     "title.orders": "My orders | Quest Merchant",
     "title.recover": "Recover password | Quest Merchant",
-    "title.reset": "New password | Quest Merchant"
+    "title.reset": "New password | Quest Merchant",
+    "title.cart": "Cart | Quest Merchant",
+    "title.login": "Sign in | Quest Merchant",
+    "title.register": "Create account | Quest Merchant",
+    "title.favorites": "Favorites | Quest Merchant",
+    "title.product": "Product | Quest Merchant",
+    "pwa.iosTitle": "Install Quest Merchant",
+    "pwa.iosSteps": "In Safari, tap Share {icon}, then “Add to Home Screen”.",
+    "pwa.close": "Close"
   }
 }

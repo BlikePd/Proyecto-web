@@ -1,5 +1,6 @@
 import { useI18n } from "../i18n/useI18n"
-import { localizePath, LOCALES } from "../i18n/utils"
+import { languages } from "../i18n/ui"
+import { localizePath } from "../i18n/utils"
 
 // Selector de idioma: enlaces reales a la misma página en el otro idioma.
 export default function LanguageSwitcher() {
@@ -12,13 +13,13 @@ export default function LanguageSwitcher() {
 
   return (
     <nav className="lang-switch" aria-label={t("lang.label")}>
-      {LOCALES.map((code) => (
+      {Object.entries(languages).map(([code, nombre]) => (
         <a
           key={code}
           href={localizePath(code, pathname) + search + hash}
           hrefLang={code}
           lang={code}
-          title={t(`lang.${code}`)}
+          title={nombre}
           aria-current={lang === code ? "true" : undefined}
         >
           {code.toUpperCase()}

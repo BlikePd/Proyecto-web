@@ -1,0 +1,19 @@
+---
+// Una sola página para los dos idiomas: / (es) y /en/... (en).
+import BaseLayout from "../../layouts/BaseLayout.astro"
+import Home from "../../views/client/Home.jsx"
+import { isLocaleParam, useTranslations } from "../../i18n/utils.js"
+
+export const prerender = false
+
+// Solo se aceptan "" (español, sin prefijo) y "en". Cualquier otro prefijo es 404.
+if (!isLocaleParam(Astro.params.lang)) {
+  return new Response(null, { status: 404 })
+}
+
+const t = useTranslations(Astro.currentLocale)
+---
+
+<BaseLayout title={t("title.home")}>
+  <Home client:only="react" />
+</BaseLayout>

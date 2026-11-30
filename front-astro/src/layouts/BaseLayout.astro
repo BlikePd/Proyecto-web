@@ -5,15 +5,15 @@ import "../styles/responsive.css"
 import { pwaInfo } from "virtual:pwa-info"
 import InstallPWA from "../components/InstallPWA.jsx"
 import OfflineBanner from "../components/OfflineBanner.jsx"
-import { ui } from "../i18n/ui.js"
-import { localizePath, stripLocale } from "../i18n/utils.js"
+import { localizePath, stripLocale, useTranslations } from "../i18n/utils.js"
 
 // Idioma que resuelve el i18n de Astro según la ruta (/ → es, /en/ → en).
 const lang = Astro.currentLocale === "en" ? "en" : "es"
+const t = useTranslations(lang)
 
 const {
-  title = ui[lang]["title.home"],
-  description = ui[lang]["meta.description"],
+  title = t("title.home"),
+  description = t("meta.description"),
   noReferrer = false
 } = Astro.props
 
@@ -51,7 +51,16 @@ const absoluta = (idioma) =>
 
     <!-- PWA: manifiesto, color de barra e icono iOS -->
     <meta name="theme-color" content="#7389c3" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+
+    <!-- iPhone / iPad: abrir como app desde la pantalla de inicio (Safari usa también el manifiesto).
+         black-translucent deja el contenido bajo la barra de estado; la cabecera ya respeta
+         env(safe-area-inset-top) gracias a viewport-fit=cover. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Quest Merchant" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
     {pwaInfo && <Fragment set:html={pwaInfo.webManifest.linkTag} />}
 
     <!-- Política de referencia -->

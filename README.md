@@ -13,15 +13,27 @@ Autor: Isaac Palafox Ramirez · Matrícula 23300692
 | Astro i18n: `defaultLocale: 'es'`, `locales: ['es','en']`, `prefixDefaultLocale: false` | `front-astro/astro.config.mjs` |
 | `lang` en `<html>`, `hreflang` alternos y selector de idioma | `BaseLayout.astro` (usa `Astro.currentLocale`), `src/components/LanguageSwitcher.jsx` |
 | Prueba en la ventana de la PWA instalada | ver "Cómo probar" |
+| Instalable en iPhone / iPad | `BaseLayout.astro` (etiquetas `apple-mobile-web-app-*`, `apple-touch-icon` 180×180) e `InstallPWA.jsx` (instrucciones en Safari) |
 
 ## Idiomas
 
-- Español en `/` (sin prefijo) e inglés en `/en/` (`src/pages/en/`).
-- Textos en `src/i18n/ui.js` (un diccionario `es` y otro `en` con las mismas claves) y hook `useI18n()` en `src/i18n/useI18n.js`.
+- Español en `/` (sin prefijo) e inglés en `/en/`, **sin carpeta `en/` duplicada**: cada página existe una sola vez en `src/pages/[...lang]/` (ruta dinámica). `[...lang]` vale `undefined` para español y `"en"` para inglés; cualquier otro prefijo (`/es/…`, `/fr/…`) responde 404. El panel `/admin` es estático y tiene prioridad.
+- Diccionarios en `src/i18n/ui.js` (`languages`, `defaultLang`, `showDefaultLang` y un diccionario `es` y otro `en` con las mismas claves), siguiendo la receta i18n de la documentación de Astro.
+- Funciones en `src/i18n/utils.js`, con los mismos nombres de la receta: `getLangFromUrl()`, `useTranslations()` (con respaldo al español si falta una clave) y `useTranslatedPath()`. En las páginas `.astro` el idioma sale de `Astro.currentLocale` y los títulos de `t("title.…")`.
+- En React se usa `useI18n()` (`src/i18n/useI18n.js`), que lee el idioma de `<html lang>` y usa los mismos diccionarios.
 - `navigate()` conserva el idioma: desde `/en/` el carrito abre `/en/carrito`.
 - Traducido: navegación, buscador, catálogo, tarjetas, ficha del producto, carrito, favoritos, inicio de sesión y registro, recuperación de contraseña, checkout (formulario, métodos de pago y mensajes), mis pedidos (estados del pedido y del pago, verificación de pagos), formularios de PayPal y Mercado Pago, mensajes de la PWA (instalar y sin conexión), mensajes de error del Service Worker y `offline.html`.
 - Precios y fechas con el formato del idioma (`es-MX` / `en-US`); el formulario de Mercado Pago también recibe el idioma.
 - **No traducido** (sigue en español): el panel de administración (no tiene versión `/en/`), los nombres y descripciones de productos y categorías (vienen de la base de datos) y los mensajes de error que devuelve el servidor.
+
+## iPhone y iPad
+
+Safari no tiene `beforeinstallprompt`, así que no se puede mostrar un botón "Instalar" como en Android/Chrome. La instalación se hace desde **Compartir → Agregar a pantalla de inicio**.
+
+- `BaseLayout.astro` agrega `apple-mobile-web-app-capable`, `apple-mobile-web-app-title`, `apple-mobile-web-app-status-bar-style: black-translucent` y el `apple-touch-icon` de 180×180. El manifiesto (`display: standalone`) ya lo lee Safari desde iOS 16.4.
+- Con `black-translucent` el contenido queda bajo la barra de estado; la cabecera lo compensa con `env(safe-area-inset-top)` (`viewport-fit=cover`).
+- `InstallPWA.jsx` detecta iPhone/iPad en Safari (iPadOS se presenta como Mac con pantalla táctil) y muestra un aviso con los pasos, en el idioma de la página. Se puede cerrar y no vuelve a salir; tampoco sale si la app ya está abierta desde la pantalla de inicio (`navigator.standalone`).
+- Requiere HTTPS (el sitio desplegado). En Chrome u otros navegadores dentro del iPhone no se muestra el aviso, porque ahí la opción no siempre existe.
 
 ## Pantallas
 
