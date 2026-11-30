@@ -94,6 +94,10 @@ self.addEventListener("activate", (event) => {
           .map((n) => caches.delete(n))
       )
 
+      // Crea desde el inicio las cachés de uso (así se ven en Cache Storage
+      // y están listas para guardar páginas, assets y consultas).
+      await Promise.all([ASSETS, PAGES, API].map((n) => caches.open(n)))
+
       // Controla las pestañas ya abiertas sin tener que recargarlas.
       await self.clients.claim()
     })()
