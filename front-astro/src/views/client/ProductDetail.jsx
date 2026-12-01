@@ -11,7 +11,16 @@ import { useCatalogoEnVivo } from "../../lib/useCatalogoEnVivo"
 import { navigate } from "../../lib/navigate"
 import { useI18n } from "../../i18n/useI18n"
 
-export default function ProductDetail({ id }) {
+// El id se toma de la URL (/producto/3 o /en/producto/3). Así, sin conexión, el
+// Service Worker puede servir cualquier ficha guardada y se muestra el producto correcto.
+function idDeLaUrl() {
+  if (typeof window === "undefined") return null
+  const m = window.location.pathname.match(/\/producto\/([^/]+)\/?$/)
+  return m ? decodeURIComponent(m[1]) : null
+}
+
+export default function ProductDetail({ id: idProp }) {
+  const id = idDeLaUrl() || idProp
   const { t, locale } = useI18n()
 
   const [quantity, setQuantity] = useState(1)

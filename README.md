@@ -72,6 +72,15 @@ El Service Worker propio está en `front-astro/src/sw.js`. `@vite-pwa/astro` lo 
 | Mensaje claro si algo no está guardado | `offline.html` y respuesta de error de GraphQL con texto en español |
 | Aviso de "sin conexión" en la tienda | `src/components/OfflineBanner.jsx` |
 
+Fichas de producto sin conexión (corrección P12):
+
+| Problema | Solución |
+|---|---|
+| Sin red, abrir un producto nunca visitado mostraba `offline.html` | Cuando el catálogo llega con internet, el SW descarga en segundo plano la ficha HTML (`/producto/<id>` o `/en/producto/<id>`) y la foto de cada producto, máx. 60 (`precargarFichas`). |
+| La consulta `Producto` solo estaba guardada para las fichas abiertas | Cada producto del catálogo se guarda por id en `qm-api-v1` (`/__producto__/<id>`) y las categorías en `/__categorias__`. Sin red, si no está la consulta exacta, se responde con esos datos (`respuestaDesdeCatalogo`). |
+| Si la precarga no alcanzó a terminar | Sin red, una ficha no guardada se sirve con cualquier otra ficha guardada del mismo idioma (`cualquierFichaGuardada`). `ProductDetail.jsx` lee el id de la URL, así que muestra el producto correcto. |
+| Portada en inglés | `install` guarda `/` y `/en/`. |
+
 Notas de diseño:
 - La Cache API no guarda peticiones POST. Como Apollo consulta con POST a `/graphql`, el Service Worker guarda cada consulta pública con una URL sintética (hash SHA-256 del cuerpo).
 - Solo se guardan `Catalogo`, `Producto` y `Categorias`. Pedidos, favoritos, admin, login y pagos son privados y nunca se guardan.
@@ -87,6 +96,7 @@ Notas de diseño:
    - una página o producto nunca visitado muestra `offline.html` o el mensaje de "todavía no está guardada";
    - agregar a favoritos, pagar o iniciar sesión muestra un mensaje claro de que necesita internet.
 5. Desmarca Offline: la tienda vuelve a la normalidad y se actualiza la caché.
+6. Fichas nunca abiertas: abre solo el catálogo con internet, espera unos segundos (en Cache Storage, `qm-pages-v1` debe tener las fichas `/producto/…`), marca **Offline** y toca cualquier producto: debe abrir con foto, precio y descripción, también en `/en/`.
 
 Para probar una actualización: cambia algo, vuelve a compilar y recarga. El Service Worker nuevo toma el control solo y borra la caché anterior.
 

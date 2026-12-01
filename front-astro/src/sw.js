@@ -8,6 +8,14 @@
 //  - Assets (JS/CSS/img...) → cache-first
 //  - GraphQL (catálogo/ficha) → network-first, guardando la respuesta en caché
 //  - Todo lo demás (mutaciones, pagos, admin) → solo red, con mensaje claro si falla
+//
+// Fichas sin conexión (P12):
+//  - Cada vez que el catálogo llega con internet, se guarda cada producto por id
+//    (qm-api-v1 /__producto__/<id>) y, en segundo plano, la ficha HTML y la foto de cada uno.
+//  - Si sin red se pide la consulta Producto de una ficha nunca abierta, se responde
+//    con los datos del catálogo guardado.
+//  - Si sin red se abre /producto/<id> y esa página no está guardada, se sirve otra ficha
+//    guardada del mismo idioma; ProductDetail lee el id de la URL, así que muestra el correcto.
 
 // vite-plugin-pwa reemplaza esto por la lista de archivos compilados (con hash).
 const PRECACHE_MANIFEST = self.__WB_MANIFEST || []
@@ -31,6 +39,12 @@ const CACHEABLE_OPERATIONS = new Set(["Catalogo", "Producto", "Categorias"])
 const PRIVATE_PATHS = [/^\/(?:en\/)?(?:admin|checkout|pedidos|login|registro|recuperar|restablecer)/]
 
 const NETWORK_TIMEOUT_MS = 4000
+
+// Fichas de producto, con o sin /en/.
+const FICHA = /^\/(en\/)?producto\/[^/]+\/?$/
+
+// Límite de fichas y fotos que se descargan en segundo plano por cada catálogo recibido.
+const MAX_PRECARGA = 60
 
 function hash(texto) {
   let h = 5381
@@ -72,10 +86,12 @@ self.addEventListener("install", (event) => {
       )
 
       // La portada también se guarda (si el servidor responde).
-      try {
-        await cache.add(new Request("/", { cache: "reload" }))
-      } catch {
-        /* se guardará la primera vez que se visite */
+      for (const portada of ["/", "/en/"]) {
+        try {
+          await cache.add(new Request(portada, { cache: "reload" }))
+        } catch {
+          /* se guardará la primera vez que se visite */
+        }
       }
 
       // Actualización limpia: la versión nueva toma el control sin esperar.
@@ -125,7 +141,7 @@ self.addEventListener("fetch", (event) => {
 
   // GraphQL (POST): catálogo y ficha en network-first.
   if (mismoOrigen && url.pathname === "/graphql" && request.method === "POST") {
-    event.respondWith(manejarGraphQL(request))
+    event.respondWith(manejarGraphQL(request, event))
     return
   }
 
@@ -194,6 +210,13 @@ async function manejarNavegacion(request, url) {
     if (!privada) {
       const guardada = await caches.match(request, { ignoreSearch: true })
       if (guardada) return guardada
+
+      // Ficha nunca abierta: sirve otra ficha guardada del mismo idioma.
+      const ficha = FICHA.exec(url.pathname)
+      if (ficha) {
+        const otra = await cualquierFichaGuardada(Boolean(ficha[1]))
+        if (otra) return otra
+      }
     }
 
     const offline = await caches.match(OFFLINE_URL)
@@ -286,8 +309,9 @@ const MENSAJES_OFFLINE = {
   }
 }
 
-async function manejarGraphQL(request) {
-  const textos = MENSAJES_OFFLINE[idiomaDe(request)]
+async function manejarGraphQL(request, event) {
+  const idioma = idiomaDe(request)
+  const textos = MENSAJES_OFFLINE[idioma]
   const cuerpo = await request.clone().text()
   const nombre = nombreDeOperacion(cuerpo)
 
@@ -312,6 +336,15 @@ async function manejarGraphQL(request) {
     const datos = await respuesta.clone().json()
     if (!datos.errors) {
       await cache.put(clave, respuesta.clone())
+
+      // Guarda cada producto por id y, en segundo plano, sus fichas y fotos.
+      const productos = productosDe(datos)
+      if (productos.length) {
+        await guardarProductos(cache, productos, datos.data?.categorias)
+        if (nombre === "Catalogo") {
+          event.waitUntil(precargarFichas(productos, idioma).catch(() => {}))
+        }
+      }
     }
 
     return respuesta
@@ -319,6 +352,108 @@ async function manejarGraphQL(request) {
     const guardada = await cache.match(clave)
     if (guardada) return guardada
 
+    // Sin red y sin esta consulta exacta: se arma con lo que trajo el catálogo.
+    const armada = await respuestaDesdeCatalogo(cache, nombre, cuerpo)
+    if (armada) return armada
+
     return respuestaError(textos.noGuardada)
   }
+}
+
+// ---- Productos guardados por id (para abrir fichas sin conexión)
+const claveProducto = (id) =>
+  new Request(`${self.location.origin}/__producto__/${encodeURIComponent(id)}`)
+const CLAVE_CATEGORIAS = () =>
+  new Request(`${self.location.origin}/__categorias__`)
+
+const json = (datos) =>
+  new Response(JSON.stringify(datos), {
+    headers: { "Content-Type": "application/json" }
+  })
+
+function productosDe(datos) {
+  const d = datos?.data
+  if (!d) return []
+  if (Array.isArray(d.productos)) return d.productos.filter((p) => p?.id != null)
+  if (d.producto?.id != null) return [d.producto]
+  return []
+}
+
+async function guardarProductos(cache, productos, categorias) {
+  await Promise.all(
+    productos.map((p) =>
+      cache.put(
+        claveProducto(p.id),
+        // La consulta Producto también pide "categorias"; el catálogo trae solo "categoria".
+        json({ ...p, categorias: p.categorias ?? (p.categoria ? [p.categoria] : []) })
+      )
+    )
+  )
+
+  if (Array.isArray(categorias)) {
+    await cache.put(CLAVE_CATEGORIAS(), json(categorias))
+  }
+}
+
+async function respuestaDesdeCatalogo(cache, nombre, cuerpo) {
+  try {
+    if (nombre === "Producto") {
+      const id = JSON.parse(cuerpo).variables?.id
+      if (id == null) return null
+      const guardado = await cache.match(claveProducto(String(id)))
+      if (!guardado) return null
+      return json({ data: { producto: await guardado.json() } })
+    }
+
+    if (nombre === "Categorias") {
+      const guardadas = await cache.match(CLAVE_CATEGORIAS())
+      if (!guardadas) return null
+      return json({ data: { categorias: await guardadas.json() } })
+    }
+  } catch {
+    /* sin datos útiles */
+  }
+  return null
+}
+
+// ---- Precarga en segundo plano: fichas HTML y fotos de los productos del catálogo
+async function enLotes(items, tamano, tarea) {
+  for (let i = 0; i < items.length; i += tamano) {
+    await Promise.all(items.slice(i, i + tamano).map((x) => tarea(x).catch(() => {})))
+  }
+}
+
+async function precargarFichas(productos, idioma) {
+  const lista = productos.slice(0, MAX_PRECARGA)
+  const prefijo = idioma === "en" ? "/en" : ""
+
+  // 1) Fotos (cache-first: si ya está, no se vuelve a descargar).
+  const assets = await caches.open(ASSETS)
+  const fotos = [...new Set(lista.map((p) => p.imagen || "/images/dados-arcanos.jpg"))]
+  await enLotes(fotos, 3, async (foto) => {
+    const url = new URL(foto, self.location.origin)
+    const propia = url.origin === self.location.origin
+    const req = new Request(url.href, propia ? {} : { mode: "no-cors" })
+    if (await caches.match(req)) return
+    const r = await fetch(req)
+    if (r.ok || r.type === "opaque") await assets.put(req, r)
+  })
+
+  // 2) Fichas HTML en el idioma de la página que pidió el catálogo.
+  const paginas = await caches.open(PAGES)
+  await enLotes(lista, 3, async (p) => {
+    const req = new Request(`${self.location.origin}${prefijo}/producto/${encodeURIComponent(p.id)}`)
+    if (await paginas.match(req, { ignoreSearch: true })) return
+    const r = await fetch(req, { credentials: "same-origin" })
+    if (r.ok && !r.redirected) await paginas.put(req, r)
+  })
+}
+
+async function cualquierFichaGuardada(enIngles) {
+  const cache = await caches.open(PAGES)
+  for (const req of await cache.keys()) {
+    const m = FICHA.exec(new URL(req.url).pathname)
+    if (m && Boolean(m[1]) === enIngles) return cache.match(req)
+  }
+  return null
 }
