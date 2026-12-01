@@ -14,6 +14,10 @@
 //    (qm-api-v1 /__producto__/<id>) y, en segundo plano, la ficha HTML y la foto de cada uno.
 //  - Si sin red se pide la consulta Producto de una ficha nunca abierta, se responde
 //    con los datos del catálogo guardado.
+//  - Sin red, el catálogo (Todos, cada categoría y la búsqueda) se arma con TODOS los
+//    productos ya descargados, filtrando igual que el servidor: categoría por
+//    producto_categoria (campo "categorias"), búsqueda en nombre/descripción sin
+//    distinguir mayúsculas, solo activos y ordenado por id.
 //  - Si sin red se abre /producto/<id> y esa página no está guardada, se sirve otra ficha
 //    guardada del mismo idioma; ProductDetail lee el id de la URL, así que muestra el correcto.
 
@@ -337,18 +341,26 @@ async function manejarGraphQL(request, event) {
     if (!datos.errors) {
       await cache.put(clave, respuesta.clone())
 
-      // Guarda cada producto por id y, en segundo plano, sus fichas y fotos.
+      // Guarda cada producto por id (y las categorías) y, en segundo plano, fichas y fotos.
       const productos = productosDe(datos)
-      if (productos.length) {
-        await guardarProductos(cache, productos, datos.data?.categorias)
-        if (nombre === "Catalogo") {
-          event.waitUntil(precargarFichas(productos, idioma).catch(() => {}))
-        }
+      await guardarProductos(cache, productos, datos.data?.categorias, {
+        // "Todos" sin búsqueda y sin llenar el límite (50) es la lista completa:
+        // se quitan los productos borrados o desactivados.
+        podar: nombre === "Catalogo" && esCatalogoCompleto(cuerpo, productos)
+      })
+      if (nombre === "Catalogo" && productos.length) {
+        event.waitUntil(precargarFichas(productos, idioma).catch(() => {}))
       }
     }
 
     return respuesta
   } catch {
+    // Catálogo: se arma con todo lo descargado, así Todos y cada sección coinciden.
+    if (nombre === "Catalogo") {
+      const armado = await respuestaDesdeCatalogo(cache, nombre, cuerpo)
+      if (armado) return armado
+    }
+
     const guardada = await cache.match(clave)
     if (guardada) return guardada
 
@@ -360,11 +372,28 @@ async function manejarGraphQL(request, event) {
   }
 }
 
+const LIMITE_CATALOGO = 50 // límite por defecto de "productos" en el servidor
+
+function variablesDe(cuerpo) {
+  try {
+    return JSON.parse(cuerpo).variables || {}
+  } catch {
+    return {}
+  }
+}
+
+function esCatalogoCompleto(cuerpo, productos) {
+  const v = variablesDe(cuerpo)
+  const sinBusqueda = !(typeof v.busqueda === "string" && v.busqueda.trim())
+  return sinBusqueda && !v.categoriaId && productos.length < LIMITE_CATALOGO
+}
+
 // ---- Productos guardados por id (para abrir fichas sin conexión)
 const claveProducto = (id) =>
   new Request(`${self.location.origin}/__producto__/${encodeURIComponent(id)}`)
 const CLAVE_CATEGORIAS = () =>
   new Request(`${self.location.origin}/__categorias__`)
+const PREFIJO_PRODUCTO = `${self.location.origin}/__producto__/`
 
 const json = (datos) =>
   new Response(JSON.stringify(datos), {
@@ -379,7 +408,17 @@ function productosDe(datos) {
   return []
 }
 
-async function guardarProductos(cache, productos, categorias) {
+async function guardarProductos(cache, productos, categorias, { podar = false } = {}) {
+  if (podar) {
+    const vigentes = new Set(productos.map((p) => claveProducto(p.id).url))
+    const claves = await cache.keys()
+    await Promise.all(
+      claves
+        .filter((r) => r.url.startsWith(PREFIJO_PRODUCTO) && !vigentes.has(r.url))
+        .map((r) => cache.delete(r))
+    )
+  }
+
   await Promise.all(
     productos.map((p) =>
       cache.put(
@@ -395,8 +434,58 @@ async function guardarProductos(cache, productos, categorias) {
   }
 }
 
+async function productosGuardados(cache) {
+  const claves = (await cache.keys()).filter((r) => r.url.startsWith(PREFIJO_PRODUCTO))
+  const lista = await Promise.all(
+    claves.map(async (r) => {
+      try {
+        return await (await cache.match(r)).json()
+      } catch {
+        return null
+      }
+    })
+  )
+  return lista.filter(Boolean)
+}
+
+// Mismo filtro que el resolver "productos" del servidor.
+function filtrarCatalogo(productos, { busqueda, categoriaId }) {
+  const texto = typeof busqueda === "string" ? busqueda.trim().toLowerCase() : ""
+  const categoria = categoriaId != null && categoriaId !== "" ? String(categoriaId) : null
+
+  return productos
+    .filter((p) => p.activo !== false)
+    .filter((p) => {
+      if (!texto) return true
+      return (
+        String(p.nombre || "").toLowerCase().includes(texto) ||
+        String(p.descripcion || "").toLowerCase().includes(texto)
+      )
+    })
+    .filter((p) => {
+      if (!categoria) return true
+      const ids = (p.categorias?.length ? p.categorias : p.categoria ? [p.categoria] : [])
+        .map((c) => String(c.id))
+      return ids.includes(categoria)
+    })
+    .sort((a, b) => Number(a.id) - Number(b.id) || String(a.id).localeCompare(String(b.id)))
+    .slice(0, LIMITE_CATALOGO)
+}
+
 async function respuestaDesdeCatalogo(cache, nombre, cuerpo) {
   try {
+    if (nombre === "Catalogo") {
+      const todos = await productosGuardados(cache)
+      if (!todos.length) return null
+      const categorias = await cache.match(CLAVE_CATEGORIAS())
+      return json({
+        data: {
+          categorias: categorias ? await categorias.json() : [],
+          productos: filtrarCatalogo(todos, variablesDe(cuerpo))
+        }
+      })
+    }
+
     if (nombre === "Producto") {
       const id = JSON.parse(cuerpo).variables?.id
       if (id == null) return null

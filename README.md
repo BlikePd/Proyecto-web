@@ -80,6 +80,8 @@ Fichas de producto sin conexión (corrección P12):
 | La consulta `Producto` solo estaba guardada para las fichas abiertas | Cada producto del catálogo se guarda por id en `qm-api-v1` (`/__producto__/<id>`) y las categorías en `/__categorias__`. Sin red, si no está la consulta exacta, se responde con esos datos (`respuestaDesdeCatalogo`). |
 | Si la precarga no alcanzó a terminar | Sin red, una ficha no guardada se sirve con cualquier otra ficha guardada del mismo idioma (`cualquierFichaGuardada`). `ProductDetail.jsx` lee el id de la URL, así que muestra el producto correcto. |
 | Portada en inglés | `install` guarda `/` y `/en/`. |
+| Sin red, una categoría o búsqueda nunca abierta salía vacía o con error, aunque sus productos ya se habían descargado en "Todos" | Sin red, la consulta `Catalogo` se arma con **todos** los productos guardados (`/__producto__/<id>`), con el mismo filtro que el servidor: categoría por `producto_categoria` (el catálogo ahora pide también `categorias`), búsqueda en nombre y descripción sin distinguir mayúsculas, solo activos, orden por id y máximo 50 (`filtrarCatalogo`). Así Todos, cada sección y la búsqueda coinciden entre sí. |
+| Productos borrados o desactivados seguían saliendo sin red | Cuando "Todos" llega completo (sin búsqueda ni categoría y con menos de 50 productos), se quitan de la caché los productos que ya no vienen. |
 
 Notas de diseño:
 - La Cache API no guarda peticiones POST. Como Apollo consulta con POST a `/graphql`, el Service Worker guarda cada consulta pública con una URL sintética (hash SHA-256 del cuerpo).
@@ -97,6 +99,7 @@ Notas de diseño:
    - agregar a favoritos, pagar o iniciar sesión muestra un mensaje claro de que necesita internet.
 5. Desmarca Offline: la tienda vuelve a la normalidad y se actualiza la caché.
 6. Fichas nunca abiertas: abre solo el catálogo con internet, espera unos segundos (en Cache Storage, `qm-pages-v1` debe tener las fichas `/producto/…`), marca **Offline** y toca cualquier producto: debe abrir con foto, precio y descripción, también en `/en/`.
+7. Secciones sin red: con internet abre solo "Todos", marca **Offline** y cambia entre categorías (Dados, Accesorios, …) y usa el buscador: deben aparecer los productos ya descargados que correspondan.
 
 Para probar una actualización: cambia algo, vuelve a compilar y recarga. El Service Worker nuevo toma el control solo y borra la caché anterior.
 

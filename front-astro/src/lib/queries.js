@@ -21,6 +21,10 @@ export const Q_CATALOGO = `
         id
         nombre
       }
+      categorias {
+        id
+        nombre
+      }
     }
   }
 `
