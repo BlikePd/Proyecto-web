@@ -2,8 +2,10 @@ import { useEffect, useState } from "react"
 import { useI18n } from "../i18n/useI18n"
 
 // Avisa cuando el navegador pierde la conexión (P11).
+// Píldora compacta abajo al centro: no tapa la cabecera ni bloquea toques.
+// El texto completo queda para lectores de pantalla (aria-label) y al pasar el cursor (title).
 export default function OfflineBanner() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [sinRed, setSinRed] = useState(false)
 
   useEffect(() => {
@@ -19,27 +21,49 @@ export default function OfflineBanner() {
 
   if (!sinRed) return null
 
+  const completo = t("pwa.offline")
+  const corto = lang === "en" ? "Offline" : "Sin conexión"
+
   return (
     <div
       role="status"
       aria-live="polite"
+      aria-label={completo}
+      title={completo}
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
+        left: "50%",
+        bottom: "calc(.75rem + env(safe-area-inset-bottom))",
+        transform: "translateX(-50%)",
         zIndex: 70,
-        padding:
-          ".55rem max(1rem, env(safe-area-inset-right)) .55rem max(1rem, env(safe-area-inset-left))",
-        paddingTop: "calc(.55rem + env(safe-area-inset-top))",
-        textAlign: "center",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: ".4rem",
+        maxWidth: "calc(100vw - 2rem)",
+        padding: ".3rem .75rem",
+        borderRadius: "999px",
         fontWeight: 600,
-        fontSize: ".9rem",
+        fontSize: ".78rem",
+        lineHeight: 1.2,
+        whiteSpace: "nowrap",
         background: "var(--text)",
-        color: "var(--bg)"
+        color: "var(--bg)",
+        boxShadow: "0 4px 14px rgba(0, 0, 0, .18)",
+        opacity: 0.92,
+        pointerEvents: "none"
       }}
     >
-      {t("pwa.offline")}
+      <span
+        aria-hidden="true"
+        style={{
+          width: ".5rem",
+          height: ".5rem",
+          borderRadius: "50%",
+          background: "#e5a04b",
+          flexShrink: 0
+        }}
+      />
+      <span aria-hidden="true">{corto}</span>
     </div>
   )
 }
