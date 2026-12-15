@@ -95,6 +95,7 @@ Las contraseñas se guardan cifradas con bcrypt. En producción define `ADMIN_PA
 | Unitarias | Seguridad (CORS, límite de intentos, sesión), SOAP, prefacturas, cuotas del asistente, correo | `cd back && npm run test:unit` |
 | Integración | GraphQL + PostgreSQL reales: catálogo, búsqueda, login, registro, pedidos e inventario, permisos, asistente | `cd back && npm run test:integration` |
 | E2E | Navegador real (escritorio y móvil): catálogo, carrito, checkout, admin, idiomas, PWA | `cd e2e && npm test` |
+| Cobertura | Unitarias + integración, con porcentaje de líneas, ramas y funciones por archivo | `cd back && npm run test:coverage` |
 
 Integración y E2E necesitan una base de PostgreSQL **de pruebas**, que se borra en cada corrida (su nombre debe contener `test`):
 
@@ -113,7 +114,7 @@ cd e2e && npm install && npx playwright install chromium && npm test
 `.github/workflows/ci.yml` corre en cada push y pull request a `main`:
 
 1. **Unitarias**: revisión de sintaxis y `npm run test:unit`.
-2. **Integración**: levanta PostgreSQL 16 en un contenedor y corre `npm run test:integration`.
+2. **Integración y cobertura**: levanta PostgreSQL 16 en un contenedor y corre unitarias + integración con `npm run test:coverage`. La tabla de cobertura aparece en el resumen de la ejecución (pestaña **Summary**) y el archivo `lcov.info` queda como artefacto.
 3. **Build**: `npm run build`, igual que Render.
 4. **E2E**: arranca la app completa sobre el build y corre Playwright; el reporte queda como artefacto.
 
@@ -126,6 +127,42 @@ cd e2e && npm install && npx playwright install chromium && npm test
 3. Las variables `PUBLIC_*` del front se leen al compilar: después de cambiarlas, **Manual Deploy → Clear build cache & deploy**.
 
 Plan gratuito: el servicio se duerme tras un rato sin visitas (la primera carga tarda) y la base gratuita de Render caduca a los 30 días.
+
+**Auto-Deploy**: en el servicio → Settings → Build & Deploy debe decir **"After CI Checks Pass"**. Ojo: **Manual Deploy → "Deploy a specific commit" lo desactiva**; para redesplegar usa **"Deploy latest commit"**.
+
+## Configurar el asistente de IA
+
+El botón **"Pregúntale al mercader"** solo aparece cuando el servidor tiene `MONGODB_URI` y `GEMINI_API_KEY`. Sin ellas la tienda funciona igual y el botón se oculta.
+
+**1. MongoDB Atlas** (guarda el historial de conversaciones)
+1. Crea un clúster gratis (M0).
+2. **Database Access** → crea un *usuario de base de datos* con contraseña. Es distinto de tu cuenta de Atlas. Usa solo letras y números en la contraseña (o codifícala, ver abajo).
+3. **Network Access** → agrega `0.0.0.0/0`. Render (plan gratis) no tiene IP fija.
+4. **Connect → Drivers** → copia la cadena y **reemplaza `<db_username>` y `<db_password>` completos, incluidos `<` y `>`**:
+   ```
+   mongodb+srv://quest:Ab12Cd34@m0.xxxxx.mongodb.net/?retryWrites=true&w=majority
+   ```
+
+**2. Gemini** → crea una API key en Google AI Studio.
+
+**3. Render** → Environment → agrega `MONGODB_URI` y `GEMINI_API_KEY` y guarda (se reinicia solo; no hace falta borrar la caché de build).
+
+**Comprobar**:
+```powershell
+Invoke-RestMethod -Method Post -Uri "https://TU-SERVICIO.onrender.com/graphql" -ContentType "application/json" -Body '{"query":"{ asistenteDisponible }"}'
+```
+Debe responder `True`. Para usar el chat hay que **iniciar sesión**.
+
+**Si el chat dice "El asistente no está disponible por ahora"**, el detalle está en **Render → Logs**, en las líneas que empiezan con `[Mercader] Error interno del asistente`:
+
+| Error en el log | Causa | Solución |
+|---|---|---|
+| `bad auth : Authentication failed` | Usuario o contraseña de Mongo incorrectos | Revisa que no queden `<` `>` en la cadena, que sea el usuario de *Database Access* y no tu cuenta de Atlas, y codifica la contraseña si tiene símbolos: `[uri]::EscapeDataString('clave')` |
+| `Server selection timed out` | Atlas bloquea la conexión | Agrega `0.0.0.0/0` en Network Access |
+| `API key not valid` / `models/... is not found` | Clave o modelo de Gemini | Revisa `GEMINI_API_KEY`; si el modelo no existe para tu clave, define `GEMINI_MODEL` |
+| `alcanzó su límite de mensajes` (se ve en el chat) | Límite diario o por minuto | Ajusta `GEMINI_*_LIMIT` (ver `back/.env.example`) |
+
+Nunca pegues la cadena completa de `MONGODB_URI` en chats ni capturas: incluye la contraseña.
 
 ## Documentación de prácticas
 

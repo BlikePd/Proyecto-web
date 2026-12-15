@@ -10,7 +10,8 @@ import {
 
 import {
     enviarMensaje,
-    asistenteConfigurado
+    asistenteConfigurado,
+    protegerAsistente
 } from "../services/assistant.service.js"
 
 function validarId(id) {
@@ -30,7 +31,7 @@ export const assistantQueries = {
     misConversaciones: async (_, args, context) => {
         const usuario = requireAuth(context)
 
-        return obtenerConversaciones(usuario.id)
+        return protegerAsistente(() => obtenerConversaciones(usuario.id))
     },
 
     conversacionAsistente: async (_, { id }, context) => {
@@ -38,7 +39,7 @@ export const assistantQueries = {
 
         validarId(id)
 
-        return obtenerConversacion(id, usuario.id)
+        return protegerAsistente(() => obtenerConversacion(id, usuario.id))
     }
 }
 
@@ -54,11 +55,9 @@ export const assistantMutations = {
             validarId(conversationId)
         }
 
-        return enviarMensaje(
-            usuario.id,
-            conversationId,
-            mensaje,
-            locale
+        return protegerAsistente(
+            () => enviarMensaje(usuario.id, conversationId, mensaje, locale),
+            { locale }
         )
     },
 
@@ -67,9 +66,8 @@ export const assistantMutations = {
 
         validarId(id)
 
-        const resultado = await eliminarConversacion(
-            id,
-            usuario.id
+        const resultado = await protegerAsistente(
+            () => eliminarConversacion(id, usuario.id)
         )
 
         return resultado.deletedCount === 1
