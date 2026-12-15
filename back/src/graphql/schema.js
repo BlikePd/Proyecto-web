@@ -65,6 +65,7 @@ export const typeDefs = `#graphql
     detalles: [DetallePedido!]!
     pago: Pago
     factura: Factura
+    prefacturaDisponibleHasta: String
     nombreReceptor: String
     calle: String
     numeroExterior: String
@@ -219,7 +220,29 @@ export const typeDefs = `#graphql
   catalogoActualizado: Boolean!
   }
 
+  type MensajeAsistente {
+    role: String!
+    content: String!
+    createdAt: String!
+  }
+
+  type ConversacionAsistente {
+    id: ID!
+    title: String!
+    messages: [MensajeAsistente!]!
+    createdAt: String!
+    updatedAt: String!
+  }
+
+  type RespuestaAsistente {
+    conversationId: ID!
+    respuesta: String!
+  }
+    
   type Query {
+    asistenteDisponible: Boolean!
+    misConversaciones: [ConversacionAsistente!]!
+    conversacionAsistente(id: ID!): ConversacionAsistente
     categorias(incluirInactivas: Boolean = false): [Categoria!]!
     categoria(id: ID!): Categoria
     productos(busqueda: String, categoriaId: ID, incluirInactivos: Boolean = false, limite: Int = 50, desde: Int = 0): [Producto!]!
@@ -262,7 +285,16 @@ export const typeDefs = `#graphql
     actualizarEstadoPedido(id: ID!, status: EstadoPedido!): Pedido
     actualizarEstadoPago(id: ID!, estado: String!): Pago
     prepararFactura(pedidoId: ID!): Factura!
+    solicitarPrefactura(pedidoId: ID!): Factura!
     actualizarUsuario(id: ID!, rol: RolUsuario, activo: Boolean): Usuario
     alternarFavorito(productoId: ID!): Boolean!
+    establecerFavorito(productoId: ID!, favorito: Boolean!): Boolean!
+    enviarMensajeAsistente(
+      conversationId: ID
+      mensaje: String!
+      locale: String = "es"
+    ): RespuestaAsistente!
+
+    eliminarConversacionAsistente(id: ID!): Boolean!
   }
 `

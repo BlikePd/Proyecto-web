@@ -5,12 +5,17 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node --test --test-concurrency=1 \"test/integration/**/*.test.js\""
   },
   "dependencies": {
     "@apollo/server": "^5.5.1",
     "@as-integrations/express5": "^1.1.2",
+    "@google/genai": "^3.7.0",
     "@graphql-tools/schema": "^10.1.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
@@ -21,9 +26,11 @@
     "graphql-ws": "^6.4.1",
     "jsonwebtoken": "^9.0.3",
     "mercadopago": "^3.6.1",
+    "mongodb": "^7.10.0",
     "multer": "^2.4.0",
     "nodemailer": "^10.0.16",
     "pg": "^8.23.0",
-    "ws": "^8.22.0"
+    "ws": "^8.22.0",
+    "zod": "^4.6.7"
   }
 }

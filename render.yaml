@@ -12,6 +12,9 @@ services:
     buildCommand: npm run build
     startCommand: npm start
     healthCheckPath: /health
+    # CD: despliega cada push a main solo si el workflow de GitHub Actions (CI) pasa.
+    branch: main
+    autoDeployTrigger: checksPass
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -19,3 +22,19 @@ services:
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
+      - key: NODE_ENV
+        value: production
+      # Reemplaza la contraseña demo "admin123" del administrador (mínimo 8 caracteres).
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Opcionales: sync:false hace que Render las pida en el panel sin guardarlas en el repo.
+      # Asistente de IA (conversaciones en MongoDB Atlas, respuestas con Gemini)
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # Correo de recuperación de contraseña
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false

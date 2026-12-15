@@ -44,6 +44,12 @@ import {
     dashboardQueries
 } from "./dashboardResolvers.js"
 
+import {
+    assistantQueries,
+    assistantMutations,
+    assistantTypes
+} from "./assistantResolvers.js"
+
 export const resolvers = {
     Query: {
         ...categoryQueries,
@@ -52,7 +58,8 @@ export const resolvers = {
         ...userQueries,
         ...paymentQueries,
         ...invoiceQueries,
-        ...dashboardQueries
+        ...dashboardQueries,
+        ...assistantQueries
     },
     Mutation: {
         ...authMutations,
@@ -61,13 +68,15 @@ export const resolvers = {
         ...orderMutations,
         ...userMutations,
         ...paymentMutations,
-        ...invoiceMutations
+        ...invoiceMutations,
+        ...assistantMutations
     },
     Subscription: subscriptionResolvers,
-    ...categoryTypes,
-    ...productTypes,
-    ...orderTypes,
-    ...userTypes,
-    ...paymentTypes,
-    ...invoiceTypes
+        ...categoryTypes,
+        ...productTypes,
+        ...orderTypes,
+        ...userTypes,
+        ...paymentTypes,
+        ...invoiceTypes,
+        ...assistantTypes
 }

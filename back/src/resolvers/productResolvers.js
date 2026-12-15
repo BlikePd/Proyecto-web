@@ -314,6 +314,36 @@ export const productMutations = {
     return true
   },
 
+  establecerFavorito: async (_, { productoId, favorito }, context) => {
+    const usuario = requireAuth(context)
+
+    if (favorito) {
+      const producto = await pool.query(
+        `SELECT id FROM producto WHERE id = $1 AND activo = TRUE`,
+        [productoId]
+      )
+
+      if (!producto.rowCount) {
+        throw new Error("El producto no está disponible")
+      }
+
+      await pool.query(
+        `INSERT INTO producto_favorito (usuario_id, producto_id)
+        VALUES ($1, $2)
+        ON CONFLICT DO NOTHING`,
+        [usuario.id, productoId]
+      )
+    } else {
+      await pool.query(
+        `DELETE FROM producto_favorito
+        WHERE usuario_id = $1 AND producto_id = $2`,
+        [usuario.id, productoId]
+      )
+    }
+
+    return favorito
+  },
+
   ajustarStock: async (_, { id: productoId, stock }, context) => {
     requireAdmin(context)
     if (stock < 0) throw new Error("El stock no puede ser negativo")

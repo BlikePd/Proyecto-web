@@ -1,3 +1,4 @@
+import { paymentDetail } from "./paymentDiagnostics.js"
 import { createHash, randomUUID } from "node:crypto"
 import { Payment } from "mercadopago"
 import { pool } from "../db/connection.js"
@@ -45,7 +46,7 @@ async function obtenerPedido(pedidoId, usuarioId, conexion = pool) {
             pg.proveedor,
             pg.monto,
             pg.estado AS estado_pago,
-            pg.referencia_externa
+            pg.referencia_externa, pg.mp_preferencia_id
      FROM pedido p
      JOIN pago pg ON pg.pedido_id = p.id
      WHERE p.id = $1 AND p.usuario_id = $2`,
@@ -185,6 +186,8 @@ async function procesarResultado(operacionInicial, pedido, intento) {
 
   const acreditado = esAcreditado(operacion)
   const estadoMP = operacion.status || "pending"
+  const detalle = paymentDetail(operacion.status_detail)
+  console.info("[Mercado Pago] Resultado", { pedidoId: pedido.id, pagoId, estado: estadoMP, detalle })
 
   if (
     (estadoMP === "approved" && !acreditado) ||
@@ -316,7 +319,7 @@ async function procesarResultado(operacionInicial, pedido, intento) {
   if (esRechazadoOCancelado(estadoMP)) {
     return respuesta(
       estadoMP,
-      "El pago fue rechazado o cancelado. Puedes usar una tarjeta nueva.",
+      `El pago fue rechazado o cancelado. ${detalle ? `Motivo del proveedor: ${detalle}. ` : ""}Puedes intentar otra tarjeta.`,
       pagoId,
       pedido.id
     )
@@ -343,6 +346,10 @@ export async function consultarPagoIntegrado({
       pedido.referencia_externa,
       pedido.id
     )
+  }
+
+  if (pedido.mp_preferencia_id) {
+    return respuesta("hosted", "Este pedido tiene un enlace de Mercado Pago. Continúa con ese enlace o verifica tu comprobante.", null, pedido.id)
   }
 
   const resultado = await pool.query(
@@ -483,6 +490,8 @@ export async function cobrarTarjetaIntegrada({
       )
     }
 
+    if (pedido.mp_preferencia_id) throw new Error("Continúa con el enlace de Mercado Pago ya creado para este pedido")
+
     const tokenHash = createHash("sha256")
       .update(datos.token)
       .digest("hex")
@@ -621,13 +630,7 @@ export async function cobrarTarjetaIntegrada({
           ? http
           : null,
 
-        message:
-          error?.message ?? "Error desconocido",
-
-        causas: causas.map((item) => ({
-          code: item.code,
-          description: item.description
-        }))
+        causas: causas.map((item) => paymentDetail(String(item.code ?? ""))).filter(Boolean)
       }
     )
 

@@ -1,0 +1,154 @@
+# CI/CD de Quest Merchant
+#
+#  CI  — en cada push y pull request:
+#        1. Pruebas unitarias del backend (sin base de datos)
+#        2. Pruebas de integración (GraphQL + PostgreSQL real)
+#        3. Build del front (Astro) igual que en Render
+#        4. Pruebas E2E con Playwright sobre la app completa
+#
+#  CD  — Render despliega solo cuando todas estas comprobaciones pasan en main
+#        (render.yaml → autoDeployTrigger: checksPass). Si algo falla, no se publica.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  unitarias:
+    name: Pruebas unitarias (back)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: back
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: back/package-lock.json
+      - run: npm ci
+      - name: Revisar sintaxis
+        run: find src scripts -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - run: npm run test:unit
+
+  integracion:
+    name: Pruebas de integración (GraphQL + PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: quest
+          POSTGRES_PASSWORD: quest
+          POSTGRES_DB: quest_merchant_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U quest"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://quest:quest@localhost:5432/quest_merchant_test
+    defaults:
+      run:
+        working-directory: back
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: back/package-lock.json
+      - run: npm ci
+      - run: npm run test:integration
+
+  build:
+    name: Build del front (Astro)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            back/package-lock.json
+            front-astro/package-lock.json
+      - name: Build como en Render
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: front-dist
+          path: front-astro/dist
+          retention-days: 3
+
+  e2e:
+    name: Pruebas E2E (Playwright)
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: quest
+          POSTGRES_PASSWORD: quest
+          POSTGRES_DB: quest_merchant_e2e_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U quest"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://quest:quest@localhost:5432/quest_merchant_e2e_test
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            back/package-lock.json
+            e2e/package-lock.json
+      - name: Dependencias del backend
+        run: npm ci --prefix back
+      - uses: actions/download-artifact@v4
+        with:
+          name: front-dist
+          path: front-astro/dist
+      - name: Dependencias del front para el servidor SSR
+        run: npm ci --prefix front-astro --omit=dev
+      - name: Instalar Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Correr E2E
+        working-directory: e2e
+        run: npm test
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: reporte-playwright
+          path: e2e/playwright-report
+          retention-days: 7

@@ -4,9 +4,13 @@ import { pool } from "../db/connection.js"
 import { mapUsuario } from "./helpers.js"
 import { randomBytes, createHash } from "node:crypto"
 import nodemailer from "nodemailer"
+import { enviarCorreoResend } from "../services/resend.service.js"
+import { limitarIntentos, validarPassword } from "../security/index.js"
 
 export const authMutations = {  
-    solicitarRecuperacionPassword: async (_, { email }) => {
+    solicitarRecuperacionPassword: async (_, { email }, context) => {
+        limitarIntentos("recuperacion", context)
+
         const correo = typeof email === "string" ? email.trim().toLowerCase() : ""
 
         if (correo.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
@@ -17,7 +21,9 @@ export const authMutations = {
         const smtpPassword = process.env.SMTP_PASSWORD
         const frontendUrl = process.env.FRONTEND_URL
 
-        if (!smtpUser || !smtpPassword || !frontendUrl) {
+        const usarResend = Boolean(process.env.RESEND_API_KEY?.trim())
+
+        if (!frontendUrl || (usarResend ? !process.env.RESEND_FROM?.trim() : !smtpUser || !smtpPassword)) {
             throw new Error("El servicio de recuperación no está configurado")
         }
 
@@ -51,37 +57,43 @@ export const authMutations = {
             [usuario.id, tokenHash]
         )
 
-        const puerto = Number(process.env.SMTP_PORT || 465)
-        const transporte = nodemailer.createTransport({
-            host: process.env.SMTP_HOST || "smtp.gmail.com",
-            port: puerto,
-            secure: puerto === 465,
-            auth: {
-                user: smtpUser,
-                pass: smtpPassword
-            }
-        })
+        const subject = "Recupera tu contraseña de Quest Merchant"
+        const text = `Hola ${usuario.nombre},
+
+Para cambiar tu contraseña, abre este enlace:
+${enlace.href}
+
+El enlace vence en 30 minutos y solo funciona una vez.
+Si no solicitaste este cambio, ignora este correo.`
 
         try {
-            await transporte.sendMail({
-                from: process.env.SMTP_FROM || `"Quest Merchant" <${smtpUser}>`,
-                to: correo,
-                subject: "Recupera tu contraseña de Quest Merchant",
-                text: `Hola ${usuario.nombre},
-
-            Para cambiar tu contraseña, abre este enlace:
-            ${enlace.href}
-
-            El enlace vence en 30 minutos y solo funciona una vez.
-            Si no solicitaste este cambio, ignora este correo.`
-            })
+            if (usarResend) {
+                await enviarCorreoResend({ to: correo, subject, text })
+            } else {
+                const puerto = Number(process.env.SMTP_PORT || 465)
+                const transporte = nodemailer.createTransport({
+                    host: process.env.SMTP_HOST || "smtp.gmail.com",
+                    port: puerto,
+                    secure: puerto === 465,
+                    auth: { user: smtpUser, pass: smtpPassword },
+                    connectionTimeout: 10000,
+                    greetingTimeout: 10000,
+                    socketTimeout: 15000
+                })
+                await transporte.sendMail({
+                    from: process.env.SMTP_FROM || `"Quest Merchant" <${smtpUser}>`,
+                    to: correo,
+                    subject,
+                    text
+                })
+            }
         } catch (error) {
             await pool.query(
                 "DELETE FROM recuperacion_password WHERE id = $1",
                 [insercion.rows[0].id]
             )
 
-            console.error("Error de envío de recuperación:", error)
+            console.error("Error de envío de recuperación:", usarResend ? error.message : error.code || "SMTP")
         }
 
         return true
@@ -146,7 +158,10 @@ export const authMutations = {
     },
 
 
-    login: async (_, { email, password }) => {
+    login: async (_, { email, password }, context) => {
+            // Por IP y correo: frena fuerza bruta sin bloquear a toda una red.
+            limitarIntentos("login", context, email?.trim())
+
             const result = await pool.query(
                 "SELECT id, nombre, email, password, rol, activo FROM usuario WHERE LOWER(email) = LOWER($1)",
                 [email.trim()]
@@ -217,7 +232,20 @@ export const authMutations = {
             }
         },
 
-    registrarUsuario: async (_, { datos }) => {
+    registrarUsuario: async (_, { datos }, context) => {
+        limitarIntentos("registro", context)
+
+        const nombre = typeof datos.nombre === "string" ? datos.nombre.trim() : ""
+        const correo = typeof datos.email === "string" ? datos.email.trim() : ""
+
+        if (nombre.length < 2 || nombre.length > 100) {
+            throw new Error("El nombre debe tener entre 2 y 100 caracteres")
+        }
+        if (correo.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+            throw new Error("Introduce un correo electrónico válido")
+        }
+        validarPassword(datos.password)
+
         const existente = await pool.query(
             "SELECT id FROM usuario WHERE LOWER(email) = LOWER($1)",
             [datos.email.trim()]

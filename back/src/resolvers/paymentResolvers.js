@@ -1,3 +1,4 @@
+import { mercadoPagoSandbox } from "../services/paymentDiagnostics.js"
 import { Preference } from "mercadopago"
 import { pool } from "../db/connection.js"
 import { mercadoPagoClient } from "../config/mercadopago.js"
@@ -10,7 +11,7 @@ const preferencias = new Preference(mercadoPagoClient)
 
 const backendUrl = (
   process.env.PUBLIC_BACKEND_URL ||
-  "https://localhost"
+  "https://quest-merchant-back-seth.onrender.com"
 )
   .trim()
   .replace(/\/+$/, "")
@@ -123,171 +124,180 @@ export const paymentMutations = {
   ) => {
     const usuario = requireAuth(context)
 
-    const pedidoResult = await pool.query(
-      `SELECT *
-       FROM pedido
-       WHERE id = $1
-         AND usuario_id = $2`,
-      [pedidoId, usuario.id]
-    )
-
-    const pedido = pedidoResult.rows[0]
-
-    if (!pedido) {
-      throw new Error("Pedido no encontrado")
-    }
-
-    if (pedido.status !== "PENDIENTE") {
-      throw new Error(
-        "Solo puedes pagar pedidos pendientes"
+    const client = await pool.connect()
+    try {
+      await client.query("BEGIN")
+      const pedidoResult = await client.query(
+        `SELECT *
+         FROM pedido
+         WHERE id = $1
+           AND usuario_id = $2 FOR UPDATE`,
+        [pedidoId, usuario.id]
       )
-    }
 
-    const pagoResult = await pool.query(
-      "SELECT * FROM pago WHERE pedido_id = $1",
-      [pedido.id]
-    )
+      const pedido = pedidoResult.rows[0]
 
-    const pago = pagoResult.rows[0]
-
-    if (
-      !pago ||
-      pago.proveedor !== "MERCADO_PAGO"
-    ) {
-      throw new Error(
-        "Este pedido no tiene Mercado Pago como proveedor"
-      )
-    }
-
-    if (
-      String(pago.estado)
-        .toUpperCase()
-        .startsWith("APROBADO")
-    ) {
-      throw new Error(
-        "Este pedido ya tiene un pago aprobado"
-      )
-    }
-
-    const detallesResult = await pool.query(
-      `SELECT
-         d.producto_id,
-         d.cantidad,
-         d.precio,
-         p.nombre
-       FROM detalle_pedido d
-       JOIN producto p ON p.id = d.producto_id
-       WHERE d.pedido_id = $1
-       ORDER BY d.id`,
-      [pedido.id]
-    )
-
-    if (!detallesResult.rows.length) {
-      throw new Error(
-        "El pedido no tiene productos"
-      )
-    }
-
-    const items = detallesResult.rows.map(
-      (detalle) => {
-        const precio = Number(detalle.precio)
-        const cantidad = Number(detalle.cantidad)
-
-        if (
-          !Number.isFinite(precio) ||
-          precio <= 0 ||
-          !Number.isInteger(cantidad) ||
-          cantidad <= 0
-        ) {
-          throw new Error(
-            "El pedido contiene un precio o cantidad inválidos"
-          )
-        }
-
-        return {
-          id: String(detalle.producto_id),
-          title: detalle.nombre,
-          quantity: cantidad,
-          unit_price: precio,
-          currency_id: "MXN"
-        }
+      if (!pedido) {
+        throw new Error("Pedido no encontrado")
       }
-    )
 
-    const totalCentavos = items.reduce(
-      (total, item) =>
-        total +
-        Math.round(item.unit_price * 100) *
-          item.quantity,
-      0
-    )
-
-    if (
-      totalCentavos !==
-        Math.round(Number(pedido.total) * 100) ||
-      totalCentavos !==
-        Math.round(Number(pago.monto) * 100)
-    ) {
-      throw new Error(
-        "El importe del pago no coincide con el pedido"
-      )
-    }
-
-    const frontendUrl = process.env.FRONTEND_URL
-      ?.trim()
-      .replace(/\/+$/, "")
-
-    if (!frontendUrl?.startsWith("https://")) {
-      throw new Error(
-        "Falta configurar FRONTEND_URL con la URL HTTPS del sitio"
-      )
-    }
-
-    const retorno = `${frontendUrl}/pedidos`
-
-    const preferencia = await preferencias.create({
-      body: {
-        items,
-
-        external_reference: String(pedido.id),
-
-        back_urls: {
-          success:
-            `${retorno}?mpPedido=${pedido.id}&mpResultado=success`,
-
-          pending:
-            `${retorno}?mpPedido=${pedido.id}&mpResultado=pending`,
-
-          failure:
-            `${retorno}?mpPedido=${pedido.id}&mpResultado=failure`
-        },
-
-        auto_return: "approved",
-
-        notification_url:
-          `${backendUrl}/webhooks/mercadopago`
+      if (pedido.status !== "PENDIENTE") {
+        throw new Error(
+          "Solo puedes pagar pedidos pendientes"
+        )
       }
-    })
 
-    if (
-      !preferencia.id ||
-      !preferencia.init_point
-    ) {
-      throw new Error(
-        "Mercado Pago no devolvió el enlace de pago"
+      const pagoResult = await client.query(
+        "SELECT * FROM pago WHERE pedido_id = $1 FOR UPDATE",
+        [pedido.id]
       )
-    }
 
-    console.log(
-      `[Mercado Pago] Preferencia ${preferencia.id} creada para pedido ${pedido.id}`
-    )
+      const pago = pagoResult.rows[0]
 
-    return {
-      id: preferencia.id,
-      url: preferencia.init_point,
-      sandboxUrl:
-        preferencia.sandbox_init_point ||
-        preferencia.init_point
+      if (
+        !pago ||
+        pago.proveedor !== "MERCADO_PAGO"
+      ) {
+        throw new Error(
+          "Este pedido no tiene Mercado Pago como proveedor"
+        )
+      }
+
+      if (
+        String(pago.estado)
+          .toUpperCase()
+          .startsWith("APROBADO")
+      ) {
+        throw new Error(
+          "Este pedido ya tiene un pago aprobado"
+        )
+      }
+
+      if (pago.referencia_externa) throw new Error("Verifica la operación asociada antes de iniciar otro pago")
+      const activos = await client.query("SELECT id FROM intento_pago_mp WHERE pedido_id = $1 AND estado NOT IN ('rejected', 'cancelled') LIMIT 1", [pedido.id])
+      if (activos.rows.length) throw new Error("Verifica el intento de pago con tarjeta antes de usar un enlace")
+      const sandbox = mercadoPagoSandbox(process.env.MERCADOPAGO_ENV, process.env.MERCADOPAGO_ACCESS_TOKEN)
+      const resultadoPreferencia = pref => {
+        const url = sandbox ? pref.sandbox_init_point : pref.init_point
+        if (!pref.id || !url) throw new Error("Mercado Pago no devolvió el enlace del entorno configurado")
+        return { id: pref.id, url, sandboxUrl: pref.sandbox_init_point || pref.init_point || url }
+      }
+      if (pago.mp_preferencia_id) {
+        const anterior = await preferencias.get({ preferenceId: pago.mp_preferencia_id })
+        const resultado = resultadoPreferencia(anterior)
+        await client.query("COMMIT")
+        return resultado
+      }
+
+      const detallesResult = await client.query(
+        `SELECT
+           d.producto_id,
+           d.cantidad,
+           d.precio,
+           p.nombre
+         FROM detalle_pedido d
+         JOIN producto p ON p.id = d.producto_id
+         WHERE d.pedido_id = $1
+         ORDER BY d.id`,
+        [pedido.id]
+      )
+
+      if (!detallesResult.rows.length) {
+        throw new Error(
+          "El pedido no tiene productos"
+        )
+      }
+
+      const items = detallesResult.rows.map(
+        (detalle) => {
+          const precio = Number(detalle.precio)
+          const cantidad = Number(detalle.cantidad)
+
+          if (
+            !Number.isFinite(precio) ||
+            precio <= 0 ||
+            !Number.isInteger(cantidad) ||
+            cantidad <= 0
+          ) {
+            throw new Error(
+              "El pedido contiene un precio o cantidad inválidos"
+            )
+          }
+
+          return {
+            id: String(detalle.producto_id),
+            title: detalle.nombre,
+            quantity: cantidad,
+            unit_price: precio,
+            currency_id: "MXN"
+          }
+        }
+      )
+
+      const totalCentavos = items.reduce(
+        (total, item) =>
+          total +
+          Math.round(item.unit_price * 100) *
+            item.quantity,
+        0
+      )
+
+      if (
+        totalCentavos !==
+          Math.round(Number(pedido.total) * 100) ||
+        totalCentavos !==
+          Math.round(Number(pago.monto) * 100)
+      ) {
+        throw new Error(
+          "El importe del pago no coincide con el pedido"
+        )
+      }
+
+      const frontendUrl = process.env.FRONTEND_URL
+        ?.trim()
+        .replace(/\/+$/, "")
+
+      if (!frontendUrl?.startsWith("https://")) {
+        throw new Error(
+          "Falta configurar FRONTEND_URL con la URL HTTPS de la tienda"
+        )
+      }
+
+      const retorno = `${frontendUrl}/pedidos`
+
+      const preferencia = await preferencias.create({
+        body: {
+          items,
+
+          external_reference: String(pedido.id),
+
+          back_urls: {
+            success:
+              `${retorno}?mpPedido=${pedido.id}&mpResultado=success`,
+
+            pending:
+              `${retorno}?mpPedido=${pedido.id}&mpResultado=pending`,
+
+            failure:
+              `${retorno}?mpPedido=${pedido.id}&mpResultado=failure`
+          },
+
+          auto_return: "approved",
+
+          notification_url:
+            `${backendUrl}/webhooks/mercadopago`
+        }
+      })
+
+      const resultado = resultadoPreferencia(preferencia)
+      await client.query("UPDATE pago SET mp_preferencia_id = $1 WHERE id = $2", [preferencia.id, pago.id])
+      await client.query("COMMIT")
+      return resultado
+    } catch (error) {
+      await client.query("ROLLBACK")
+      throw error
+    } finally {
+      client.release()
     }
   },
 
@@ -338,6 +348,8 @@ export const paymentMutations = {
       if (!pagoActual) {
         throw new Error("Pago no encontrado")
       }
+
+      if (["MERCADO_PAGO", "PAYPAL"].includes(pagoActual.proveedor) && String(pagoActual.estado).startsWith("APROBADO") && nuevoEstado !== pagoActual.estado) throw new Error("Un pago confirmado por el proveedor no puede cambiarse manualmente")
 
       if (
         ["MERCADO_PAGO", "PAYPAL"].includes(

@@ -1,13 +1,12 @@
 import "dotenv/config"
 import "./config/env.js"
-import jwt from "jsonwebtoken"
 import { ApolloServer } from "@apollo/server"
 import { typeDefs } from "./graphql/schema.js"
 import { resolvers } from "./resolvers/index.js"
 import { setupDatabase } from "./db/setup.js"
 import { pool } from "./db/connection.js"
 import express from "express"
-import cors from "cors"
+import corsBase from "cors"
 import { expressMiddleware } from "@as-integrations/express5"
 import multer from "multer"
 import { fileTypeFromBuffer } from "file-type"
@@ -21,10 +20,16 @@ import { ApolloServerPluginDrainHttpServer } from "@apollo/server/plugin/drainHt
 import { makeExecutableSchema } from "@graphql-tools/schema"
 import { WebSocketServer } from "ws"
 import { useServer } from "graphql-ws/use/ws"
+import { createSoapHandler, issuePrefactura } from "./soap/service.js"
+import { PATH as SOAP_PATH } from "./soap/protocol.js"
 import { iniciarEventosBackoffice } from "./graphql/backofficeEvents.js"
+import { opcionesCors, usuarioDesdeToken, tokenDeCabecera } from "./security/index.js"
 
 const port = Number(process.env.PORT) || 4000
 const app = express()
+// Render pone un proxy delante: así req.ip es la IP real del visitante (límite de intentos).
+app.set("trust proxy", 1)
+const cors = () => corsBase(opcionesCors())
 const httpServer = createServer(app)
 
 cloudinary.config({
@@ -36,6 +41,14 @@ cloudinary.config({
 
 app.use("/webhooks", mercadoPagoWebhookRouter)
 app.use("/webhooks", paypalWebhookRouter)
+
+app.all(SOAP_PATH, createSoapHandler({
+  issue: pedidoId => issuePrefactura(pool, pedidoId),
+  isAdmin: async auth => {
+    const usuario = await usuarioDesdeToken(tokenDeCabecera(auth), { pool })
+    return usuario?.rol === "ADMIN"
+  }
+}))
 
 const uploadsDir = fileURLToPath(
   new URL("../uploads/", import.meta.url)
@@ -70,23 +83,18 @@ const upload = multer({
   }
 })
 
-const requireUploadAdmin = (req, res, next) => {
-  const authHeader = req.headers.authorization || ""
+const requireUploadAdmin = async (req, res, next) => {
+  const token = tokenDeCabecera(req.headers.authorization)
 
-  if (!authHeader.startsWith("Bearer ")) {
+  if (!token) {
     return res.status(401).json({
       mensaje: "Debes iniciar sesión"
     })
   }
 
-  let usuario
+  const usuario = await usuarioDesdeToken(token, { pool })
 
-  try {
-    usuario = jwt.verify(
-      authHeader.slice(7),
-      process.env.JWT_SECRET
-    )
-  } catch {
+  if (!usuario) {
     return res.status(401).json({
       mensaje: "Sesión inválida o vencida"
     })
@@ -158,39 +166,16 @@ try {
         const authorization =
           ctx.connectionParams?.authorization
 
-        const token =
-          typeof authorization === "string" &&
-          authorization.startsWith("Bearer ")
-            ? authorization.slice(7)
-            : null
+        const token = tokenDeCabecera(authorization)
+        const usuario = await usuarioDesdeToken(token, { pool })
 
-        if (!token) {
-          return {
-            usuario: null,
-            token: null
-          }
+        if (token && !usuario) {
+          console.warn("Conexión WebSocket con token inválido o usuario inactivo")
         }
 
-        try {
-          const usuario = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-          )
-
-          return {
-            usuario,
-            token
-          }
-
-        } catch (error) {
-          console.warn(
-            "Conexión WebSocket con token inválido"
-          )
-
-          return {
-            usuario: null,
-            token: null
-          }
+        return {
+          usuario,
+          token: usuario ? token : null
         }
       }
     },
@@ -342,28 +327,13 @@ try {
     express.json(),
 
     expressMiddleware(server, {
-      context: async ({ req }) => {
-        const authHeader =
-          req.headers.authorization || ""
-
-        if (!authHeader.startsWith("Bearer ")) {
-          return { usuario: null }
-        }
-
-        const token = authHeader.slice(7)
-
-        try {
-          const usuario = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-          )
-
-          return { usuario }
-
-        } catch {
-          return { usuario: null }
-        }
-      }
+      context: async ({ req }) => ({
+        usuario: await usuarioDesdeToken(
+          tokenDeCabecera(req.headers.authorization),
+          { pool }
+        ),
+        ip: req.ip
+      })
     })
   )
 

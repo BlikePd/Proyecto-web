@@ -120,10 +120,18 @@ INSERT INTO producto (id, nombre, descripcion, precio, imagen, stock, activo, ca
 (7, 'Miniatura de dragón rojo', 'Miniatura de dragón rojo para encuentros y combates de campaña.', 750, '/images/dragon.jpg', 6, TRUE, 4)
 ON CONFLICT DO NOTHING;
 
+-- Cuentas demo con contraseña ya cifrada (bcrypt). Valores: cliente 123456, admin admin123.
+-- En producción define ADMIN_PASSWORD: al arrancar, setup.js reemplaza la del administrador.
 INSERT INTO usuario (id, nombre, email, password, rol, activo) VALUES
-(1, 'Cliente Demo', 'cliente@questmerchant.com', '123456', 'CLIENTE', TRUE),
-(2, 'Administrador', 'admin@questmerchant.com', 'admin123', 'ADMIN', TRUE)
+(1, 'Cliente Demo', 'cliente@questmerchant.com', '$2b$10$3ey9D.6dXKKjr3Q.Ck8MB.vZ8ewWAJk72bUna3Mjr5IF/PD.F4boS', 'CLIENTE', TRUE),
+(2, 'Administrador', 'admin@questmerchant.com', '$2b$10$CQngBcA7m/kqy5SMlbU/t.jvKKazNtPzNqs1tnXDU1OfM2LjMvfRa', 'ADMIN', TRUE)
 ON CONFLICT DO NOTHING;
+
+-- Bases creadas antes de este cambio: cifra las contraseñas demo que sigan en texto plano.
+UPDATE usuario SET password = '$2b$10$3ey9D.6dXKKjr3Q.Ck8MB.vZ8ewWAJk72bUna3Mjr5IF/PD.F4boS'
+WHERE id = 1 AND password = '123456';
+UPDATE usuario SET password = '$2b$10$CQngBcA7m/kqy5SMlbU/t.jvKKazNtPzNqs1tnXDU1OfM2LjMvfRa'
+WHERE id = 2 AND password = 'admin123';
 
 SELECT setval(pg_get_serial_sequence('categoria', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM categoria), 1));
 SELECT setval(pg_get_serial_sequence('producto', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM producto), 1));

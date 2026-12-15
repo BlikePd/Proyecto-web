@@ -1,3 +1,4 @@
+import { providerApprovalDate } from "./paymentDiagnostics.js"
 import { Payment } from "mercadopago"
 import { pool } from "../db/connection.js"
 import { mercadoPagoClient } from "../config/mercadopago.js"
@@ -160,9 +161,10 @@ export async function confirmarPagoMercadoPago({
       await client.query(
         `UPDATE pago
          SET estado = 'APROBADO_MERCADO_PAGO',
-             referencia_externa = $1
+             referencia_externa = $1,
+             fecha_aprobacion = COALESCE(fecha_aprobacion, $3::timestamptz, CURRENT_TIMESTAMP)
          WHERE id = $2`,
-        [String(pagoMP.id), pagoLocal.id]
+        [String(pagoMP.id), pagoLocal.id, providerApprovalDate(pagoMP.date_approved)]
       )
 
       await client.query(
