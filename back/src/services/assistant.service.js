@@ -15,25 +15,50 @@ export function asistenteConfigurado(env = process.env) {
   return Boolean(env.MONGODB_URI?.trim() && env.GEMINI_API_KEY?.trim())
 }
 
+export function asistenteNoDisponible(locale = "es") {
+  return new GraphQLError(
+    locale === "en"
+      ? "The assistant is not available right now. Please try again later."
+      : "El asistente no está disponible por ahora. Inténtalo más tarde.",
+    { extensions: { code: "SERVICE_UNAVAILABLE" } }
+  )
+}
+
+function errorDeUsuario(mensaje, code = "BAD_USER_INPUT") {
+  return new GraphQLError(mensaje, { extensions: { code } })
+}
+
+// Los errores pensados para el usuario (GraphQLError) pasan tal cual.
+// Cualquier otro (MongoDB sin acceso, credenciales mal puestas, Gemini, MCP)
+// se registra en el log del servidor y al usuario solo le llega un aviso genérico:
+// nunca se muestran mensajes técnicos como "bad auth : Authentication failed".
+export async function protegerAsistente(operacion, { locale = "es", registrar = console.error } = {}) {
+  try {
+    return await operacion()
+  } catch (error) {
+    if (error instanceof GraphQLError) throw error
+    registrar("[Mercader] Error interno del asistente:", error?.code ?? "", error?.message ?? error)
+    throw asistenteNoDisponible(locale)
+  }
+}
+
 export async function enviarMensaje(userId, conversationId, mensaje, locale = "es") {
   if (!userId) {
-    throw new Error("Usuario no autenticado")
+    throw errorDeUsuario("Debes iniciar sesión", "UNAUTHENTICATED")
   }
 
   if (!asistenteConfigurado()) {
-    throw new GraphQLError("El asistente no está disponible por ahora", {
-      extensions: { code: "SERVICE_UNAVAILABLE" }
-    })
+    throw asistenteNoDisponible(locale)
   }
 
   if (typeof mensaje !== "string" || !mensaje.trim()) {
-    throw new Error("El mensaje no puede estar vacío")
+    throw errorDeUsuario("El mensaje no puede estar vacío")
   }
 
   mensaje = mensaje.trim()
 
   if (mensaje.length > 2000) {
-    throw new Error("El mensaje es demasiado largo")
+    throw errorDeUsuario("El mensaje es demasiado largo")
   }
 
   await reserveAssistantQuota(pool, userId, locale)
@@ -48,7 +73,7 @@ export async function enviarMensaje(userId, conversationId, mensaje, locale = "e
     )
 
     if (!conversation) {
-      throw new Error("Conversación no encontrada")
+      throw errorDeUsuario("Conversación no encontrada", "NOT_FOUND")
     }
   } else {
     conversation = await crearConversacion(
@@ -64,7 +89,10 @@ export async function enviarMensaje(userId, conversationId, mensaje, locale = "e
   const generado = Date.now()
 
   if (!respuesta?.trim()) {
-    throw new Error("El mercader no generó una respuesta")
+    throw errorDeUsuario(
+      locale === "en" ? "The merchant did not answer. Please try again." : "El mercader no generó una respuesta. Inténtalo de nuevo.",
+      "EMPTY_RESPONSE"
+    )
   }
 
   await agregarMensaje(

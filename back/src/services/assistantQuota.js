@@ -1,3 +1,5 @@
+import { GraphQLError } from "graphql"
+
 const minute = 60_000
 const day = 86_400_000
 
@@ -29,7 +31,10 @@ export async function reserveAssistantQuota(pool, userId, locale = "es", now = D
         WHERE asistente_cuota.ventana < EXCLUDED.ventana OR
           (asistente_cuota.ventana = EXCLUDED.ventana AND asistente_cuota.usos < $3)
         RETURNING usos`, [rule.key, rule.start, rule.max])
-      if (!result.rows.length) throw new Error(locale === "en" ? "The merchant has reached its message limit. Try again later." : "El mercader alcanzó su límite de mensajes. Inténtalo más tarde.")
+      if (!result.rows.length) throw new GraphQLError(
+        locale === "en" ? "The merchant has reached its message limit. Try again later." : "El mercader alcanzó su límite de mensajes. Inténtalo más tarde.",
+        { extensions: { code: "ASSISTANT_LIMIT" } }
+      )
     }
     await client.query("COMMIT")
   } catch (error) {

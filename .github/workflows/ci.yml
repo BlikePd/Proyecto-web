@@ -48,7 +48,7 @@ jobs:
       - run: npm run test:unit
 
   integracion:
-    name: Pruebas de integración (GraphQL + PostgreSQL)
+    name: Pruebas de integración y cobertura (GraphQL + PostgreSQL)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -77,7 +77,26 @@ jobs:
           cache: npm
           cache-dependency-path: back/package-lock.json
       - run: npm ci
-      - run: npm run test:integration
+      # Unitarias + integración juntas, para medir la cobertura real del backend.
+      - name: Pruebas con cobertura
+        run: |
+          set -o pipefail
+          npm run test:coverage | tee salida-pruebas.txt
+      - name: Publicar cobertura en el resumen
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "## Cobertura del backend (unitarias + integración)"
+            echo '```'
+            sed -n '/start of coverage report/,/end of coverage report/p' salida-pruebas.txt | sed 's/^ℹ //'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: cobertura-backend
+          path: back/coverage/lcov.info
+          retention-days: 14
 
   build:
     name: Build del front (Astro)
