@@ -2,6 +2,8 @@
 import { pool } from "../db/connection.js"
 import { mapDetalle, mapUsuario, mapPago, mapFactura, mapPedido, requireAuth, requireAdmin, money } from "./helpers.js"
 
+import { deadline, canReadOrder } from "../services/prefacturaRequests.js"
+
 export const orderQueries = {
     pedidos: async (_, __, context) => {
         requireAdmin(context)
@@ -333,7 +335,14 @@ export const orderTypes = {
             return mapPago(result.rows[0])
         },
 
-        factura: async (pedido) => {
+        prefacturaDisponibleHasta: async (pedido, _, context) => {
+            if (!canReadOrder(pedido, context.usuario)) return null
+            const { rows: [payment] } = await pool.query("SELECT estado, fecha_aprobacion FROM pago WHERE pedido_id = $1", [pedido.id])
+            return deadline(payment)
+        },
+
+        factura: async (pedido, _, context) => {
+            if (!canReadOrder(pedido, context.usuario)) return null
             const result = await pool.query(
                 `SELECT *
                  FROM factura

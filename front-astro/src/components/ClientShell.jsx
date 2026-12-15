@@ -6,6 +6,7 @@ import { useAvatarStore } from "../store/avatarStore"
 import { Drawer } from "@/components/motion/drawer"
 import { useI18n } from "../i18n/useI18n"
 import LanguageSwitcher from "./LanguageSwitcher"
+import AssistantChat from "./AssistantChat"
 
 const avatarOptions = [
   ["star.svg", "star"],
@@ -185,6 +186,8 @@ export default function ClientShell({
       <footer className="footer footer-full">
         {t("nav.footer")}
       </footer>
+
+      <AssistantChat navigate={navigate} />
 
       <Drawer
         open={showAvatars}

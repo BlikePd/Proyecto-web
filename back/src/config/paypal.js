@@ -1,6 +1,8 @@
 
+import { paypalProduction, paymentDetail } from "../services/paymentDiagnostics.js"
+
 const baseURL =
-  process.env.PAYPAL_ENV === "live"
+  paypalProduction(process.env.PAYPAL_ENV)
     ? "https://api-m.paypal.com"
     : "https://api-m.sandbox.paypal.com"
 
@@ -24,7 +26,8 @@ export async function obtenerPayPalToken() {
         Authorization: `Basic ${credentials}`,
         "Content-Type": "application/x-www-form-urlencoded"
       },
-      body: "grant_type=client_credentials"
+      body: "grant_type=client_credentials",
+      signal: AbortSignal.timeout(15000)
     }
   )
 
@@ -60,6 +63,7 @@ export async function paypalRequest(
     {
       method,
       headers,
+      signal: AbortSignal.timeout(25000),
       
       ...(body !== undefined
         ? {
@@ -74,9 +78,10 @@ export async function paypalRequest(
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    throw new Error(
-      `PayPal rechazó la solicitud: ${data.message || response.status}`
-    )
+    const issue = paymentDetail(data.details?.[0]?.issue || data.name)
+    const debugId = paymentDetail(data.debug_id)
+    console.error("[PayPal] Error API", { http: response.status, issue, debugId })
+    throw new Error(`PayPal rechazó la solicitud (${issue || response.status})${debugId ? ` · referencia ${debugId}` : ""}`)
   }
 
   return data

@@ -1,4 +1,5 @@
 
+import { providerApprovalDate } from "./paymentDiagnostics.js"
 import { pool } from "../db/connection.js"
 import { paypalRequest } from "../config/paypal.js"
 import { getPedidoById } from "../resolvers/helpers.js"
@@ -249,7 +250,12 @@ export async function capturarOrdenPayPal({
         }
       )
 
-      unidad = verificarOrden(orden, pedido, pago)
+      try {
+        unidad = verificarOrden(orden, pedido, pago)
+      } catch {
+        orden = await paypalRequest(ruta)
+        unidad = verificarOrden(orden, pedido, pago)
+      }
     }
 
     const capturas = unidad.payments?.captures || []
@@ -270,9 +276,10 @@ export async function capturarOrdenPayPal({
     if (confirmado) {
       await client.query(
         `UPDATE pago
-         SET estado = 'APROBADO_PAYPAL'
+         SET estado = 'APROBADO_PAYPAL',
+             fecha_aprobacion = COALESCE(fecha_aprobacion, $2::timestamptz, CURRENT_TIMESTAMP)
          WHERE id = $1`,
-        [pago.id]
+        [pago.id, providerApprovalDate(captura.create_time || captura.update_time)]
       )
 
       await client.query(

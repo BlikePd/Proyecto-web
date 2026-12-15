@@ -4,14 +4,13 @@ import { MercadoPagoConfig } from "mercadopago"
 const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()
 
 if (!accessToken) {
-  console.warn(
-    "MERCADOPAGO_ACCESS_TOKEN no está configurado: " +
-    "los pagos con Mercado Pago no funcionarán."
+  throw new Error(
+    "Falta MERCADOPAGO_ACCESS_TOKEN en el archivo back/.env"
   )
 }
 
 export const mercadoPagoClient = new MercadoPagoConfig({
-  accessToken: accessToken || "SIN_CONFIGURAR",
+  accessToken,
   options: {
     timeout: 10000
   }
